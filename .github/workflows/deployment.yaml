@@ -37,7 +37,7 @@ permissions:
 jobs:
   build-ipa:
     name: Build MKG TUNNEL IPA
-    runs-on: macos-15
+    runs-on: macos-14
     timeout-minutes: 45
     env:
       APP_NAME: "MKG TUNNEL"
