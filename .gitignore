@@ -1,0 +1,9 @@
+build/
+DerivedData/
+*.xcarchive
+*.ipa
+*.dSYM/
+xcuserdata/
+*.xcuserstate
+MKGTunnel.xcodeproj/
+.DS_Store
