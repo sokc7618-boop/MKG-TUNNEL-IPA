@@ -28,6 +28,9 @@ final class AppState: ObservableObject {
         didSet { UserDefaults.standard.set(networkScope.rawValue, forKey: Keys.networkScope) }
     }
     @Published var networks: [NetworkProfile] = []
+    @Published var warpIP: String = "" {
+        didSet { UserDefaults.standard.set(warpIP, forKey: Keys.warpIP) }
+    }
     @Published var selectedNetworkId: String? = nil {
         didSet {
             if let id = selectedNetworkId {
@@ -58,6 +61,8 @@ final class AppState: ObservableObject {
     @Published var isPremium = false
     @Published var premiumExpiry: Date?
     @Published var redeemMessage: String?
+    @Published var redeemIsError = false
+    private var redeemedKeyIDs: Set<String> = []
 
     // Preferences (Light-first theme matching Android v1.0.22)
     @Published var language: AppLanguage = .auto {
@@ -76,7 +81,10 @@ final class AppState: ObservableObject {
         didSet { UserDefaults.standard.set(killSwitch, forKey: Keys.killSwitch) }
     }
     @Published var notificationsEnabled = true {
-        didSet { UserDefaults.standard.set(notificationsEnabled, forKey: Keys.notifications) }
+        didSet {
+            UserDefaults.standard.set(notificationsEnabled, forKey: Keys.notifications)
+            if notificationsEnabled { NotificationService.shared.requestAuthorizationIfNeeded() }
+        }
     }
     @Published var bootSpeedInternet = false {
         didSet { UserDefaults.standard.set(bootSpeedInternet, forKey: Keys.bootSpeed) }
@@ -124,6 +132,8 @@ final class AppState: ObservableObject {
         static let networks = "mkg.networks.v2"
         static let selectedNetwork = "mkg.selectedNetworkID.v2"
         static let hwid = "mkg.hwid.v2"
+        static let warpIP = "mkg.warpIP.v2"
+        static let redeemedKeys = "mkg.redeemedKeyIDs.v2"
     }
 
     static let defaultServers: [TunnelServer] = []
@@ -138,15 +148,26 @@ final class AppState: ObservableObject {
         }
         vpnManager.onStatusChange = { [weak self] newStatus in
             guard let self else { return }
+            let previous = self.status
             self.status = newStatus
             if newStatus == .connected {
                 self.startTelemetryTimer()
+                if previous != .connected && self.notificationsEnabled {
+                    NotificationService.shared.notifyConnected(
+                        serverName: self.selectedServer?.name ?? "VPN",
+                        networkName: self.networkCardServer?.name ?? self.selectedNetwork?.name,
+                        isKhmer: self.language.resolvedIsKhmer
+                    )
+                }
             } else if newStatus == .disconnected {
                 self.timer?.invalidate()
                 self.timer = nil
                 self.downloadSpeedKBps = 0
                 self.uploadSpeedKBps = 0
             }
+        }
+        if notificationsEnabled {
+            NotificationService.shared.requestAuthorizationIfNeeded()
         }
         log(.info, tag: "APP", message: "MKG TUNNEL v1.1.0 (24) initialized with Xray-core + FastDNS/OpenVPN engine")
         if servers.filter({ !$0.isCustom }).isEmpty || networks.isEmpty {
@@ -165,9 +186,10 @@ final class AppState: ObservableObject {
     var strings: AppStrings { AppStrings(language: language) }
     var connected: Bool { status == .connected }
 
-    /// Admin VLESS nodes are chosen in the Home "Server" picker.
+    /// Admin V2Ray nodes (VLESS / VMess / Trojan / Shadowsocks / SOCKS) are
+    /// chosen in the Home "Server" picker.
     var adminVlessServers: [TunnelServer] {
-        servers.filter { $0.proto == .vless && !$0.isCustom }
+        servers.filter { $0.proto.isV2RayFamily && !$0.isCustom }
     }
 
     /// FastDNS admin entries are "Node" entries of the Network picker.
@@ -197,20 +219,35 @@ final class AppState: ObservableObject {
             base = nil
         }
         guard let base else { return nil }
-        if base.proto == .vless, !base.isCustom, let network = selectedNetwork {
-            return network.apply(to: base)
+        var effective = base
+        if base.proto.isV2RayFamily, !base.isCustom, let network = selectedNetwork {
+            effective = network.apply(to: effective)
         }
-        return base
+        let warp = warpIP.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !warp.isEmpty, isWarpServer(effective) {
+            effective.host = warp
+        }
+        return effective
+    }
+
+    func isWarpServer(_ server: TunnelServer) -> Bool {
+        let name = server.name.lowercased()
+        if name.contains("warp") { return true }
+        let host = server.host.lowercased()
+        return host == "104.18.36.89"
+            || host == "172.64.151.167"
+            || host == "104.16.125.32"
+            || host.hasPrefix("162.159.")
     }
 
     var serverCardServer: TunnelServer? {
-        if let srv = selectedServer, srv.proto == .vless, !srv.isCustom { return srv }
+        if let srv = selectedServer, srv.proto.isV2RayFamily, !srv.isCustom { return srv }
         return nil
     }
 
     var networkCardServer: TunnelServer? {
         guard let srv = selectedServer else { return nil }
-        return (srv.proto != .vless || srv.isCustom) ? srv : nil
+        return !(srv.proto.isV2RayFamily && !srv.isCustom) ? srv : nil
     }
 
     var selectedDNS: DNSOption {
@@ -364,7 +401,7 @@ final class AppState: ObservableObject {
         }
         autoServerEnabled = false
         selectedServerID = server.id
-        if !(server.proto == .vless && !server.isCustom) {
+        if !(server.proto.isV2RayFamily && !server.isCustom) {
             selectedNetworkId = nil
         }
         UserDefaults.standard.set(server.id.uuidString, forKey: Keys.selectedID)
@@ -498,7 +535,7 @@ final class AppState: ObservableObject {
                 selectedNetworkId = nil
             }
 
-            let updatedAdminVless = updated.filter { $0.proto == .vless && !$0.isCustom }
+            let updatedAdminVless = updated.filter { $0.proto.isV2RayFamily && !$0.isCustom }
             if let oldSelectedRaw, oldSelectedRaw.isCustom, locals.contains(where: { $0.id == oldSelectedRaw.id }) {
                 selectedServerID = oldSelectedRaw.id
             } else if let oldSelectedRaw,
@@ -772,6 +809,7 @@ final class AppState: ObservableObject {
         networks = []
         selectedServerID = nil
         selectedNetworkId = nil
+        warpIP = ""
         autoServerEnabled = false
         networkScope = .remote
         sessionUsedMB = 0
@@ -787,10 +825,42 @@ final class AppState: ObservableObject {
     }
 
     func redeemKey(_ rawKey: String) {
-        redeemMessage = language.resolvedIsKhmer
-            ? "ការបើក Premium តាម Key ត្រូវការភ្ជាប់ Server ពិត — មិនទាន់បានកំណត់ក្នុង Build នេះទេ"
-            : "Online key redemption is not configured in this build"
-        log(.warn, tag: "KEY", message: "Key redemption skipped: no verified redemption endpoint configured")
+        let value = rawKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        redeemIsError = false
+        redeemMessage = nil
+        guard !value.isEmpty else {
+            redeemIsError = true
+            redeemMessage = language.resolvedIsKhmer ? "សូមបញ្ចូល mkg:// activation key" : "Enter a mkg:// activation key."
+            return
+        }
+        do {
+            let key = try PremiumKeyVerifier.verify(raw: value, deviceId: deviceId)
+            if redeemedKeyIDs.contains(key.id) {
+                redeemIsError = true
+                redeemMessage = language.resolvedIsKhmer ? "Key នេះត្រូវបានប្រើលើឧបករណ៍នេះរួចហើយ" : "This key has already been used on this device."
+                return
+            }
+            redeemedKeyIDs.insert(key.id)
+            UserDefaults.standard.set(Array(redeemedKeyIDs), forKey: Keys.redeemedKeys)
+
+            let now = Date()
+            let base = max(now, premiumExpiry ?? now)
+            let expiry = Calendar.current.date(byAdding: .day, value: key.days, to: base)
+                ?? now.addingTimeInterval(TimeInterval(key.days * 86_400))
+            premiumExpiry = expiry
+            isPremium = expiry > now
+            UserDefaults.standard.set(expiry.timeIntervalSince1970, forKey: Keys.premiumExpiry)
+
+            redeemIsError = false
+            redeemMessage = language.resolvedIsKhmer
+                ? "បានបើក Premium រយៈពេល \(key.days) ថ្ងៃ!"
+                : "Premium activated for \(key.days) days!"
+            log(.info, tag: "KEY", message: "Premium activated: +\(key.days) days (\(key.id))")
+        } catch {
+            redeemIsError = true
+            redeemMessage = error.localizedDescription
+            log(.warn, tag: "KEY", message: "Premium key rejected: \(error.localizedDescription)")
+        }
     }
 
     func handleImportURL(_ url: URL) {
@@ -836,6 +906,8 @@ final class AppState: ObservableObject {
         }
         if let dns = d.string(forKey: Keys.dnsId) { selectedDNSId = dns }
         selectedNetworkId = d.string(forKey: Keys.selectedNetwork)
+        warpIP = d.string(forKey: Keys.warpIP) ?? ""
+        redeemedKeyIDs = Set(d.stringArray(forKey: Keys.redeemedKeys) ?? [])
         totalUsedMB = d.double(forKey: Keys.totalUsed)
 
         if let existingId = d.string(forKey: Keys.deviceId), !existingId.isEmpty {
@@ -874,7 +946,7 @@ final class AppState: ObservableObject {
            let id = UUID(uuidString: idStr) {
             selectedServerID = id
         } else {
-            selectedServerID = servers.first(where: { $0.proto == .vless && !$0.isCustom })?.id
+            selectedServerID = servers.first(where: { $0.proto.isV2RayFamily && !$0.isCustom })?.id
                 ?? servers.first?.id
         }
     }

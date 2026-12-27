@@ -147,9 +147,16 @@ struct PremiumView: View {
                 .font(.system(size: 14, weight: .bold))
                 .foregroundStyle(MKGTheme.primaryText(isDark))
 
+            Text("\(state.strings.deviceId): \(state.deviceId)")
+                .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                .foregroundStyle(MKGTheme.secondaryText(isDark))
+                .textSelection(.enabled)
+
             TextField(state.strings.redeemPlaceholder, text: $keyInput)
-                .textInputAutocapitalization(.characters)
+                .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
+                .keyboardType(.asciiCapable)
+                .font(.system(size: 12, design: .monospaced))
                 .padding(12)
                 .background(MKGTheme.elevated(isDark), in: RoundedRectangle(cornerRadius: 12))
 
@@ -167,7 +174,7 @@ struct PremiumView: View {
             if let msg = state.redeemMessage {
                 Text(msg)
                     .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(state.isPremium ? MKGTheme.connected : MKGTheme.busy)
+                    .foregroundStyle(state.redeemIsError ? MKGTheme.error : MKGTheme.connected)
             }
         }
         .padding(16)

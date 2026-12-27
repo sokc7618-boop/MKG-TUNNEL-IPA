@@ -1,16 +1,16 @@
 package XRay
 
-// The supported feature set, and nothing else.
+// Supported V2Ray feature set for the client.
 //
 // Xray-core registers protocols and transports through init() side effects, so
-// this import list IS the contract: VLESS over WebSocket + TLS, with a local
-// SOCKS inbound. Adding a protocol or transport means editing this file, which
-// makes it a visible, reviewable change.
+// this import list IS the contract. It covers all V2Ray protocols (VLESS,
+// VMess, Trojan, Shadowsocks, SOCKS) and the transports used by modern nodes:
+// TCP, WebSocket, gRPC, HTTPUpgrade, XHTTP/SplitHTTP and mKCP, with TLS and
+// REALITY security.
 //
-// Deliberately absent: XHTTP, SplitHTTP, HTTPUpgrade, gRPC, QUIC, mKCP,
-// REALITY, VMess, Trojan, Shadowsocks and WireGuard. Keeping them out holds the
-// binary and the runtime footprint down, which matters because an iOS Network
-// Extension is jetsam-killed past roughly 50 MB.
+// Deliberately absent: QUIC/Hysteria/WireGuard and unused inbound protocols.
+// Keeping those out holds the binary and the runtime footprint down, which
+// matters because an iOS Network Extension is jetsam-killed past roughly 50 MB.
 //
 // DNS and routing are NOT absent, and must not be removed. The emitted config
 // carries a dns block, a dns outbound and a port-53 routing rule; app/dns and
@@ -40,13 +40,20 @@ import (
 	// Inbound: the loopback SOCKS the tun2socks bridge talks to.
 	_ "github.com/xtls/xray-core/proxy/socks"
 
-	// Outbounds: the VLESS proxy, plus direct and block.
+	// Outbounds: the V2Ray protocol clients, plus direct and block.
 	_ "github.com/xtls/xray-core/proxy/blackhole"
 	_ "github.com/xtls/xray-core/proxy/freedom"
+	_ "github.com/xtls/xray-core/proxy/shadowsocks"
+	_ "github.com/xtls/xray-core/proxy/trojan"
 	_ "github.com/xtls/xray-core/proxy/vless/outbound"
+	_ "github.com/xtls/xray-core/proxy/vmess/outbound"
 
 	// Transports. udp is required by the SOCKS inbound's udp:true.
 	_ "github.com/xtls/xray-core/transport/internet/grpc"
+	_ "github.com/xtls/xray-core/transport/internet/httpupgrade"
+	_ "github.com/xtls/xray-core/transport/internet/kcp"
+	_ "github.com/xtls/xray-core/transport/internet/reality"
+	_ "github.com/xtls/xray-core/transport/internet/splithttp"
 	_ "github.com/xtls/xray-core/transport/internet/tcp"
 	_ "github.com/xtls/xray-core/transport/internet/tls"
 	_ "github.com/xtls/xray-core/transport/internet/udp"

@@ -68,8 +68,8 @@ struct AppStrings {
     // Premium
     var premiumTitle: String { km ? "MKG Premium" : "MKG Premium" }
     var redeemTitle: String { km ? "បញ្ចូល Key ដើម្បីបើក Premium" : "Redeem Access Key" }
-    var redeemPlaceholder: String { km ? "MKG-XXXX-XXXX" : "MKG-XXXX-XXXX" }
-    var redeemButton: String { km ? "បើកប្រើ Key" : "Redeem Key" }
+    var redeemPlaceholder: String { km ? "mkg://v3.…" : "mkg://v3.…" }
+    var redeemButton: String { km ? "បើកប្រើ Key" : "Activate key" }
     var activePremium: String { km ? "Premium កំពុងដំណើរការ" : "Premium Active" }
 
     // Settings
@@ -88,7 +88,6 @@ struct AppStrings {
     var languageLabel: String { km ? "ភាសា" : "Language" }
     var darkMode: String { km ? "របៀបងងឹត" : "Dark mode" }
     var deviceId: String { km ? "លេខសម្គាល់ឧបករណ៍" : "Device ID" }
-    var protocolMatrix: String { km ? "ស្ថានភាព Protocol" : "Protocol Support" }
     var clearAppData: String { km ? "សម្អាតទិន្នន័យកម្មវិធី" : "Clear App Data" }
     var version: String { km ? "កំណែ" : "Version" }
     var engine: String { km ? "ម៉ាស៊ីន" : "Engine" }

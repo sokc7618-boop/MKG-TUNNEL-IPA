@@ -67,17 +67,6 @@ enum TunnelProtocol: String, CaseIterable, Codable, Identifiable {
         }
     }
 
-    var iosCoreStatus: String {
-        switch self {
-        case .vless: return "Xray-core (bundled gRPC/WS + TLS)"
-        case .fastdns: return "FastDNS relay + OpenVPN (TunnelKit, bundled)"
-        case .vmess, .trojan, .shadowsocks, .socks: return "Not supported by the bundled iOS engine yet"
-        case .hysteria2: return "Not supported by the bundled iOS engine yet"
-        case .openvpn: return "OpenVPN (TunnelKit, bundled)"
-        case .udpCustom: return "Not supported by the bundled iOS engine yet"
-        case .slowdns: return "Not supported by the bundled iOS engine yet"
-        }
-    }
 }
 
 enum ConnectionStatus: String, Codable {
@@ -157,7 +146,7 @@ struct NetworkProfile: Identifiable, Codable, Hashable {
     var note: String? = nil
 
     func apply(to server: TunnelServer) -> TunnelServer {
-        guard server.proto == .vless else { return server }
+        guard server.proto.isV2RayFamily else { return server }
         var updated = server
         if let address, !address.isEmpty { updated.host = address }
         if let port { updated.port = port }

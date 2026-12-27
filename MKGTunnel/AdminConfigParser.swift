@@ -24,7 +24,8 @@ enum AdminConfigError: LocalizedError {
 }
 
 /// Parses the operator catalogue (`config.json`) with FastDNS (OpenVPN over DNS)
-/// and VLESS entries, plus the legacy `server_type: V2RAY` share-link feed.
+/// and V2Ray entries (VLESS, VMess, Trojan, Shadowsocks, SOCKS), plus the legacy
+/// `server_type: V2RAY` share-link feed.
 enum AdminConfigParser {
     static let catalogueURL = "https://raw.githubusercontent.com/CHEA-MC/Bot/refs/heads/main/config.json"
 
@@ -139,13 +140,29 @@ enum AdminConfigParser {
 
         case .vless:
             let security = (config["security"] ?? "none").lowercased()
-            if security == "reality" {
-                throw AdminConfigError.invalidJSON("\(id): VLESS REALITY is not enabled in this iOS build")
+            guard security == "none" || security == "tls" || security == "reality" else {
+                throw AdminConfigError.invalidJSON("\(id): unsupported VLESS security '\(security)'")
             }
             guard let uuid = config["uuid"], !uuid.isEmpty else {
                 throw AdminConfigError.invalidJSON("\(id): VLESS is missing uuid")
             }
             network = config["network"] ?? config["net"] ?? "tcp"
+            tls = security == "tls" || security == "reality"
+            credential = uuid
+            sni = config["sni"] ?? config["host"] ?? address
+            path = config["path"] ?? ""
+            serviceName = config["service_name"] ?? config["serviceName"] ?? (network == "grpc" ? "mekong" : nil)
+            authority = config["authority"] ?? sni
+            flow = config["flow"]
+            fingerprint = config["fingerprint"] ?? config["fp"]
+            hostHeader = config["host"]
+
+        case .vmess:
+            let security = (config["security"] ?? "none").lowercased()
+            guard let uuid = config["uuid"] ?? config["id"], !uuid.isEmpty else {
+                throw AdminConfigError.invalidJSON("\(id): VMess is missing uuid")
+            }
+            network = config["network"] ?? config["net"] ?? "ws"
             tls = security == "tls"
             credential = uuid
             sni = config["sni"] ?? config["host"] ?? address
@@ -155,6 +172,58 @@ enum AdminConfigParser {
             flow = config["flow"]
             fingerprint = config["fingerprint"] ?? config["fp"]
             hostHeader = config["host"]
+
+        case .trojan:
+            guard let password = config["password"] ?? config["uuid"], !password.isEmpty else {
+                throw AdminConfigError.invalidJSON("\(id): Trojan is missing password")
+            }
+            let security = (config["security"] ?? "tls").lowercased()
+            network = config["network"] ?? config["net"] ?? "tcp"
+            tls = security == "tls" || security == "reality"
+            credential = password
+            sni = config["sni"] ?? config["host"] ?? address
+            path = config["path"] ?? ""
+            serviceName = config["service_name"] ?? config["serviceName"] ?? (network == "grpc" ? "mekong" : nil)
+            authority = config["authority"] ?? sni
+            flow = config["flow"]
+            fingerprint = config["fingerprint"] ?? config["fp"]
+            hostHeader = config["host"]
+
+        case .shadowsocks:
+            guard let method = config["method"] ?? config["cipher"], !method.isEmpty else {
+                throw AdminConfigError.invalidJSON("\(id): Shadowsocks is missing method")
+            }
+            guard let password = config["password"], !password.isEmpty else {
+                throw AdminConfigError.invalidJSON("\(id): Shadowsocks is missing password")
+            }
+            config["method"] = method
+            config["password"] = password
+            network = "tcp"
+            tls = false
+            credential = password
+            sni = address
+            path = ""
+            serviceName = nil
+            authority = nil
+            flow = nil
+            fingerprint = nil
+            hostHeader = nil
+
+        case .socks:
+            let username = config["username"] ?? config["user"] ?? ""
+            let password = config["password"] ?? config["pass"] ?? ""
+            config["username"] = username
+            config["password"] = password
+            network = "tcp"
+            tls = false
+            credential = username
+            sni = address
+            path = ""
+            serviceName = nil
+            authority = nil
+            flow = nil
+            fingerprint = nil
+            hostHeader = nil
 
         default:
             throw AdminConfigError.invalidJSON("\(id): \(proto.rawValue) is not supported by the iOS engine")

@@ -73,13 +73,13 @@ final class VPNManager: ObservableObject {
         lastError = nil
         let proto: NETunnelProviderProtocol
         switch server.proto {
-        case .vless:
+        case .vless, .vmess, .trojan, .shadowsocks, .socks:
             guard let config = XrayConfigBuilder.build(
                 for: server,
                 dnsPrimary: dns.primary,
                 dnsSecondary: dns.secondary
             ) else {
-                let message = "This VLESS server has an incomplete configuration."
+                let message = "This \(server.proto.rawValue) server has an incomplete configuration."
                 lastError = message
                 onLog?(.error, message)
                 return false
@@ -107,7 +107,7 @@ final class VPNManager: ObservableObject {
             proto.disconnectOnSleep = false
 
         default:
-            let message = "\(server.proto.rawValue) is not supported by the bundled iOS engine. Use VLESS or FastDNS."
+            let message = "\(server.proto.rawValue) is not supported by the bundled iOS engine. Use VLESS/VMess/Trojan/Shadowsocks/SOCKS or FastDNS."
             lastError = message
             onLog?(.error, message)
             return false

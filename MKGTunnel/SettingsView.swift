@@ -24,6 +24,40 @@ struct SettingsView: View {
                 }
                 .listRowBackground(MKGTheme.card(isDark))
 
+                Section("Cloudflare WARP") {
+                    TextField("WARP IP / Host", text: $state.warpIP)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .keyboardType(.URL)
+                        .font(.system(size: 13, design: .monospaced))
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(["104.18.36.89", "172.64.151.167", "104.16.125.32", "162.159.192.1", "162.159.193.1"], id: \.self) { ip in
+                                Button(ip) {
+                                    state.warpIP = ip
+                                }
+                                .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(state.warpIP == ip ? .white : MKGTheme.primaryText(isDark))
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 5)
+                                .background(state.warpIP == ip ? MKGTheme.primary : MKGTheme.elevated(isDark), in: Capsule())
+                            }
+                            Button("Default") {
+                                state.warpIP = ""
+                            }
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(MKGTheme.secondaryText(isDark))
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 5)
+                            .background(MKGTheme.elevated(isDark), in: Capsule())
+                        }
+                    }
+                    Text("Applies to WARP servers (SINGAPORE WARP / Cloudflare WARP). Empty = server's own IP.")
+                        .font(.system(size: 10))
+                        .foregroundStyle(MKGTheme.secondaryText(isDark))
+                }
+                .listRowBackground(MKGTheme.card(isDark))
+
                 Section(state.strings.performanceSection) {
                     Toggle(state.strings.bootSpeedInternet, isOn: $state.bootSpeedInternet)
                     Toggle(state.strings.gamingMode, isOn: $state.gamingMode)
@@ -61,20 +95,6 @@ struct SettingsView: View {
                     }
                     LabeledContent("Loaded Servers", value: "\(state.servers.count)")
                     LabeledContent("Config Version", value: state.configVersion)
-                }
-                .listRowBackground(MKGTheme.card(isDark))
-
-                Section(state.strings.protocolMatrix) {
-                    ForEach(TunnelProtocol.allCases) { proto in
-                        HStack {
-                            Text(proto.rawValue)
-                                .font(.system(size: 13, weight: .semibold))
-                            Spacer()
-                            Text(proto.iosCoreStatus)
-                                .font(.system(size: 10))
-                                .foregroundStyle(MKGTheme.secondaryText(isDark))
-                        }
-                    }
                 }
                 .listRowBackground(MKGTheme.card(isDark))
 

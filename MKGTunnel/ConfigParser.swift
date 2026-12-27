@@ -55,11 +55,37 @@ enum ConfigParser {
         let name = components.fragment?.removingPercentEncoding?.trimmingCharacters(in: .whitespacesAndNewlines)
         let displayName = (name?.isEmpty == false) ? name! : "\(proto.rawValue) \(host)"
         let security = q("security").lowercased()
-        let tls = proto == .hysteria2 || security == "tls" || security == "reality" || port == 443
+        let tls = proto == .hysteria2 || security == "tls" || security == "reality"
+            || (security.isEmpty && (proto == .vless || proto == .trojan) && port == 443)
         let net = proto == .hysteria2 ? "quic" : (q("type").isEmpty ? "tcp" : q("type"))
         let sni = q("sni").isEmpty ? (q("authority").isEmpty ? q("peer") : q("authority")) : q("sni")
         let serviceName = q("serviceName").isEmpty ? q("path") : q("serviceName")
         let authority = q("authority").isEmpty ? sni : q("authority")
+        let effectiveSecurity = q("security").isEmpty ? (tls ? "tls" : "none") : security
+        var rawConfig: [String: String] = [
+            "security": effectiveSecurity,
+            "network": net,
+            "sni": sni,
+            "path": q("path"),
+            "authority": authority,
+        ]
+        if !serviceName.isEmpty { rawConfig["service_name"] = serviceName }
+        if !q("flow").isEmpty { rawConfig["flow"] = q("flow") }
+        if !q("fp").isEmpty { rawConfig["fingerprint"] = q("fp") }
+        if !q("pbk").isEmpty { rawConfig["public_key"] = q("pbk") }
+        if !q("sid").isEmpty { rawConfig["short_id"] = q("sid") }
+        if !q("spx").isEmpty { rawConfig["spider_x"] = q("spx") }
+        if !q("alpn").isEmpty { rawConfig["alpn"] = q("alpn") }
+        if !q("host").isEmpty { rawConfig["host"] = q("host") }
+        if !q("mode").isEmpty { rawConfig["mode"] = q("mode") }
+        if !q("headerType").isEmpty { rawConfig["header_type"] = q("headerType") }
+        if proto == .socks {
+            rawConfig["username"] = components.user?.removingPercentEncoding ?? components.user ?? ""
+            rawConfig["password"] = components.password?.removingPercentEncoding ?? components.password ?? ""
+        }
+        if proto == .trojan {
+            rawConfig["password"] = components.user?.removingPercentEncoding ?? components.user ?? ""
+        }
 
         return TunnelServer(
             name: displayName,
@@ -78,6 +104,7 @@ enum ConfigParser {
             flow: q("flow").isEmpty ? nil : q("flow"),
             fingerprint: q("fp").isEmpty ? nil : q("fp"),
             hostHeader: q("host").isEmpty ? nil : q("host"),
+            rawConfig: rawConfig,
             isCustom: true,
             rawUri: raw
         )
@@ -101,6 +128,25 @@ enum ConfigParser {
         let name = (obj["ps"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
         let displayName = (name?.isEmpty == false) ? name! : "VMess \(host)"
         let tls = ((obj["tls"] as? String)?.lowercased() == "tls")
+        let net = (obj["net"] as? String) ?? "ws"
+        let hostHeader = (obj["host"] as? String) ?? ""
+        let sni = (obj["sni"] as? String) ?? hostHeader
+        let path = (obj["path"] as? String) ?? ""
+        let uuid = (obj["id"] as? String) ?? ""
+        let aid = (obj["aid"] as? Int).map(String.init) ?? (obj["aid"] as? String) ?? "0"
+        let cipher = (obj["scy"] as? String) ?? "auto"
+        var rawConfig: [String: String] = [
+            "id": uuid,
+            "uuid": uuid,
+            "alterId": aid,
+            "security": tls ? "tls" : "none",
+            "network": net,
+            "path": path,
+            "host": hostHeader,
+            "sni": sni,
+            "cipher": cipher,
+        ]
+        if let type = obj["type"] as? String, !type.isEmpty { rawConfig["header_type"] = type }
 
         return TunnelServer(
             name: displayName,
@@ -109,11 +155,14 @@ enum ConfigParser {
             country: inferCountry(displayName),
             flag: inferFlag(displayName),
             proto: .vmess,
-            network: (obj["net"] as? String) ?? "ws",
+            network: net,
             tls: tls,
-            uuidOrPassword: (obj["id"] as? String) ?? "",
-            sni: (obj["sni"] as? String) ?? (obj["host"] as? String) ?? "",
-            path: (obj["path"] as? String) ?? "",
+            uuidOrPassword: uuid,
+            sni: sni,
+            path: path,
+            serviceName: net.lowercased() == "grpc" ? path : nil,
+            hostHeader: hostHeader.isEmpty ? nil : hostHeader,
+            rawConfig: rawConfig,
             isCustom: true,
             rawUri: raw
         )
@@ -129,10 +178,32 @@ enum ConfigParser {
         if let atIndex = remainder.lastIndex(of: "@") {
             let userInfo = String(remainder[..<atIndex])
             let hostPort = String(remainder[remainder.index(after: atIndex)...])
-            let parts = hostPort.split(separator: ":")
+            let hostOnly = hostPort.split(separator: "?", maxSplits: 1).first.map(String.init) ?? hostPort
+            let portPart = hostOnly.split(separator: "/", maxSplits: 1).first.map(String.init) ?? hostOnly
+            let parts = portPart.split(separator: ":")
             guard parts.count >= 2, let port = Int(parts[1]) else { return nil }
             let host = String(parts[0])
             let name = remark.isEmpty ? "SS \(host)" : remark
+            let decodedUser = decodeBase64Padded(userInfo).flatMap { String(data: $0, encoding: .utf8) }
+                ?? userInfo.removingPercentEncoding
+                ?? userInfo
+            let methodPassword = decodedUser.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+            let method = methodPassword.first.map(String.init) ?? ""
+            let password = methodPassword.count > 1 ? String(methodPassword[1]) : ""
+            var rawConfig: [String: String] = [
+                "method": method,
+                "password": password,
+                "network": "tcp",
+                "security": "none",
+            ]
+            if let query = remainder.split(separator: "?", maxSplits: 1).dropFirst().first {
+                for pair in query.split(separator: "&") {
+                    let kv = pair.split(separator: "=", maxSplits: 1)
+                    if kv.count == 2, kv[0].lowercased() == "plugin" {
+                        rawConfig["plugin"] = String(kv[1]).removingPercentEncoding ?? String(kv[1])
+                    }
+                }
+            }
             return TunnelServer(
                 name: name,
                 host: host,
@@ -142,7 +213,9 @@ enum ConfigParser {
                 proto: .shadowsocks,
                 network: "tcp",
                 tls: false,
-                uuidOrPassword: userInfo,
+                uuidOrPassword: password,
+                sni: host,
+                rawConfig: rawConfig,
                 isCustom: true,
                 rawUri: raw
             )

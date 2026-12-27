@@ -52,27 +52,6 @@ struct AboutView: View {
                     .background(MKGTheme.card(isDark), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(MKGTheme.outline(isDark), lineWidth: 1))
 
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(state.strings.protocolMatrix)
-                            .font(.system(size: 13, weight: .bold))
-                            .foregroundStyle(MKGTheme.primaryText(isDark))
-
-                        ForEach(TunnelProtocol.allCases) { proto in
-                            HStack {
-                                Text(proto.rawValue)
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundStyle(MKGTheme.primaryText(isDark))
-                                Spacer()
-                                Text(proto.iosCoreStatus)
-                                    .font(.system(size: 10))
-                                    .foregroundStyle(MKGTheme.secondaryText(isDark))
-                            }
-                        }
-                    }
-                    .padding(16)
-                    .background(MKGTheme.card(isDark), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(MKGTheme.outline(isDark), lineWidth: 1))
-
                     Button {
                         showDiagnostics = true
                     } label: {
