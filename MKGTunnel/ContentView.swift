@@ -126,7 +126,46 @@ struct ContentView: View {
             withAnimation(.easeOut(duration: 0.30)) {
                 showSplash = false
             }
+            if state.websiteImportNotice != nil, state.websiteImportSuccess {
+                selectTab(1)
+            }
         }
+        .onChange(of: state.websiteImportNotice) { _, notice in
+            if notice != nil, state.websiteImportSuccess {
+                selectTab(1)
+            }
+        }
+        .overlay(alignment: .top) {
+            if let notice = state.websiteImportNotice {
+                HStack(spacing: 8) {
+                    Image(systemName: state.websiteImportSuccess ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                    Text(notice)
+                        .lineLimit(3)
+                        .multilineTextAlignment(.leading)
+                }
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(
+                    (state.websiteImportSuccess ? MKGTheme.connected : MKGTheme.error).opacity(0.94),
+                    in: Capsule()
+                )
+                .shadow(color: Color.black.opacity(0.24), radius: 12, x: 0, y: 6)
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .transition(.move(edge: .top).combined(with: .opacity))
+                .task(id: notice) {
+                    try? await Task.sleep(nanoseconds: 3_500_000_000)
+                    if state.websiteImportNotice == notice {
+                        withAnimation(.easeOut(duration: 0.25)) {
+                            state.websiteImportNotice = nil
+                        }
+                    }
+                }
+            }
+        }
+        .animation(.easeOut(duration: 0.24), value: state.websiteImportNotice)
     }
 }
 

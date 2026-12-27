@@ -17,6 +17,8 @@ final class AppState: ObservableObject {
     @Published var configVersion: String = "v26"
     @Published var isUpdatingCatalogue = false
     @Published var catalogueStatus: String? = nil
+    @Published var websiteImportNotice: String? = nil
+    @Published var websiteImportSuccess = false
 
     // Servers & Network scope (v1.0.22)
     @Published var servers: [TunnelServer] = []
@@ -880,8 +882,16 @@ final class AppState: ObservableObject {
         Task {
             let (count, err) = await importSubscription(from: sub)
             if let err {
+                websiteImportSuccess = false
+                websiteImportNotice = language.resolvedIsKhmer
+                    ? "Import បរាជ័យ — \(err)"
+                    : "Import failed — \(err)"
                 log(.error, tag: "IMPORT", message: "Website import (\(detectedCarrier.title)) failed: \(err)")
             } else {
+                websiteImportSuccess = true
+                websiteImportNotice = language.resolvedIsKhmer
+                    ? "បាននាំចូល \(count) Server ពី Website"
+                    : "Imported \(count) server(s) from Website"
                 log(.info, tag: "IMPORT", message: "Website import (\(detectedCarrier.title)): \(count) server(s)")
             }
         }
