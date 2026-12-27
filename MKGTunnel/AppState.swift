@@ -293,7 +293,7 @@ final class AppState: ObservableObject {
         }
     }
 
-    private func disconnect() {
+    func disconnect() {
         status = .disconnecting
         timer?.invalidate()
         timer = nil
