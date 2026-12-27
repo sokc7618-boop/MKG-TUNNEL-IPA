@@ -58,4 +58,4 @@ git push origin v1.0.0
 
 GitHub Actions នឹង build `.ipa` ហើយភ្ជាប់ file `.ipa` ទៅកាន់ GitHub Release ដោយស្វ័យប្រវត្តិ។
 
-> **ចំណាំ:** Source code បច្ចុប្បន្នជា iOS SwiftUI app shell (`MKG TUNNEL`) ដែលចម្លងពី `MKG TUUN/MKG Tunnel/MKG TUNNEL - IOS`។ ដើម្បីឱ្យ VPN ដំណើរការពេញលេញ ត្រូវបន្ថែម `PacketTunnelProvider` Network Extension target និង tunnel core នៅពេលអភិវឌ្ឍបន្ត។
+> **Engine ពិត:** App បញ្ចូល **Xray-core** (VLESS gRPC/TLS `serviceName=mekong` + WebSocket/TLS) និង **hev-socks5-tunnel** ក្នុង `MKGTunnelPacketExtension`។ GitHub Actions បង្កើត `XRay.xcframework` ពី `Vendor/vless-core` ជាមុន រួច Archive IPA។ គ្មានលេខល្បឿន Random ឬ Fake Connected ទេ — ស្ថានភាព និងទិន្នន័យប្រើប្រាស់មកពី Tunnel ពិត។

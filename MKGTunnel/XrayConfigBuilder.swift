@@ -100,7 +100,7 @@ enum XrayConfigBuilder {
             "routing": [
                 "domainStrategy": "AsIs",
                 "rules": [
-                    ["type": "field", "port": "53", "outboundTag": "dns-out"],
+                    ["type": "field", "inboundTag": ["socks-in"], "port": "53", "outboundTag": "dns-out"],
                     ["type": "field", "inboundTag": ["socks-in"], "outboundTag": "proxy"],
                 ],
             ],
