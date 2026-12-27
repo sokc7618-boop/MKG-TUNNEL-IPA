@@ -43,7 +43,7 @@ struct ImportSheet: View {
                                 Text(isFetchingWebsite ? "Importing..." : "Import from Website")
                             }
                         }
-                        .bold()
+                        .fontWeight(.bold)
                         .disabled(websiteInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isFetchingWebsite)
                     }
 
@@ -80,7 +80,7 @@ struct ImportSheet: View {
                                 statusMessage = "No valid links or JSON detected."
                             }
                         }
-                        .bold()
+                        .fontWeight(.bold)
                         .disabled(rawLinks.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
                 }

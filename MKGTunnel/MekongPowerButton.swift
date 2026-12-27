@@ -183,7 +183,7 @@ struct MekongPowerButton: View {
             Text(label)
                 .font(.system(size: fontSize, weight: .bold))
                 .tracking(1.0)
-                .foregroundStyle(.white),
+                .foregroundColor(.white),
             at: CGPoint(x: center.x, y: center.y + discR * 0.56),
             anchor: .center
         )
