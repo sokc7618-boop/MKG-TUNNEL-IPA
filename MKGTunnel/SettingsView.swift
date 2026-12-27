@@ -40,6 +40,30 @@ struct SettingsView: View {
                 }
                 .listRowBackground(MKGTheme.card(isDark))
 
+                Section("Server JSON") {
+                    Button {
+                        Task { await state.refreshCatalogue() }
+                    } label: {
+                        HStack {
+                            Label(state.isUpdatingCatalogue ? "Updating Server JSON..." : "Update Server JSON", systemImage: "arrow.triangle.2.circlepath")
+                                .foregroundStyle(MKGTheme.primary)
+                            Spacer()
+                            if state.isUpdatingCatalogue {
+                                ProgressView().scaleEffect(0.8)
+                            }
+                        }
+                    }
+                    .disabled(state.isUpdatingCatalogue)
+                    if let status = state.catalogueStatus {
+                        Text(status)
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(MKGTheme.secondaryText(isDark))
+                    }
+                    LabeledContent("Loaded Servers", value: "\(state.servers.count)")
+                    LabeledContent("Config Version", value: state.configVersion)
+                }
+                .listRowBackground(MKGTheme.card(isDark))
+
                 Section(state.strings.protocolMatrix) {
                     ForEach(TunnelProtocol.allCases) { proto in
                         HStack {

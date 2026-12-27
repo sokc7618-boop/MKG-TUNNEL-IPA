@@ -13,7 +13,7 @@ struct ImportSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Paste Links (vless://, vmess://, trojan://, hy2://, ss://, socks://)") {
+                Section("Paste Links or MKG Server JSON (VLESS / FastDNS)") {
                     TextEditor(text: $rawLinks)
                         .frame(minHeight: 110)
                         .font(.system(size: 12, design: .monospaced))

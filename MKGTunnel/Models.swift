@@ -69,10 +69,11 @@ enum TunnelProtocol: String, CaseIterable, Codable, Identifiable {
 
     var iosCoreStatus: String {
         switch self {
-        case .vless: return "Xray-core (bundled gRPC/TLS + hev-socks5-tunnel)"
+        case .vless: return "Xray-core (bundled gRPC/WS + TLS)"
+        case .fastdns: return "FastDNS relay + OpenVPN (TunnelKit, bundled)"
         case .vmess, .trojan, .shadowsocks, .socks: return "Not supported by the bundled iOS engine yet"
         case .hysteria2: return "Not supported by the bundled iOS engine yet"
-        case .openvpn, .fastdns: return "Not supported by the bundled iOS engine yet"
+        case .openvpn: return "OpenVPN (TunnelKit, bundled)"
         case .udpCustom: return "Not supported by the bundled iOS engine yet"
         case .slowdns: return "Not supported by the bundled iOS engine yet"
         }
@@ -103,6 +104,9 @@ struct TunnelServer: Identifiable, Codable, Equatable {
     var serviceName: String? = nil
     var authority: String? = nil
     var flow: String? = nil
+    var fingerprint: String? = nil
+    var hostHeader: String? = nil
+    var rawConfig: [String: String]? = nil
     var latency: Int? = nil
     var isCustom: Bool = false
     var isFavourite: Bool = false

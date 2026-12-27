@@ -5,6 +5,12 @@ enum ConfigParser {
         let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return [] }
 
+        if trimmed.hasPrefix("{") {
+            if let catalogue = try? AdminConfigParser.parse(text: trimmed, local: true) {
+                return catalogue.servers
+            }
+        }
+
         var content = trimmed
         if !trimmed.contains("://"),
            let data = decodeBase64Padded(trimmed),
@@ -70,6 +76,8 @@ enum ConfigParser {
             serviceName: serviceName.isEmpty ? nil : serviceName,
             authority: authority.isEmpty ? nil : authority,
             flow: q("flow").isEmpty ? nil : q("flow"),
+            fingerprint: q("fp").isEmpty ? nil : q("fp"),
+            hostHeader: q("host").isEmpty ? nil : q("host"),
             isCustom: true,
             rawUri: raw
         )

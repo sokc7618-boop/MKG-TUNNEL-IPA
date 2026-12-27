@@ -13,6 +13,7 @@ struct TunnelStatsSnapshot {
 @MainActor
 final class VPNManager: ObservableObject {
     static let extensionBundleID = "com.mkg.tunnel.PacketTunnel"
+    static let fastDnsBundleID = "com.mkg.tunnel.FastDnsTunnel"
     static let appGroup = "group.com.mkg.tunnel"
 
     @Published var isExtensionInstalled = false
@@ -52,7 +53,8 @@ final class VPNManager: ObservableObject {
         do {
             let managers = try await NETunnelProviderManager.loadAllFromPreferences()
             if let existing = managers.first(where: {
-                ($0.protocolConfiguration as? NETunnelProviderProtocol)?.providerBundleIdentifier == Self.extensionBundleID
+                let bundle = ($0.protocolConfiguration as? NETunnelProviderProtocol)?.providerBundleIdentifier
+                return bundle == Self.extensionBundleID || bundle == Self.fastDnsBundleID
             }) {
                 self.manager = existing
                 self.isExtensionInstalled = true
@@ -69,18 +71,43 @@ final class VPNManager: ObservableObject {
 
     func connect(server: TunnelServer, dns: DNSOption, killSwitch: Bool) async -> Bool {
         lastError = nil
-        guard server.proto == .vless else {
-            let message = "\(server.proto.rawValue) is not supported by the bundled iOS engine. Use a VLESS server."
-            lastError = message
-            onLog?(.error, message)
-            return false
-        }
-        guard let config = XrayConfigBuilder.build(
-            for: server,
-            dnsPrimary: dns.primary,
-            dnsSecondary: dns.secondary
-        ) else {
-            let message = "This VLESS server has an incomplete configuration."
+        let proto: NETunnelProviderProtocol
+        switch server.proto {
+        case .vless:
+            guard let config = XrayConfigBuilder.build(
+                for: server,
+                dnsPrimary: dns.primary,
+                dnsSecondary: dns.secondary
+            ) else {
+                let message = "This VLESS server has an incomplete configuration."
+                lastError = message
+                onLog?(.error, message)
+                return false
+            }
+            let vlessProto = NETunnelProviderProtocol()
+            vlessProto.providerBundleIdentifier = Self.extensionBundleID
+            vlessProto.serverAddress = server.endpointText
+            vlessProto.disconnectOnSleep = false
+            vlessProto.providerConfiguration = ["config": config]
+            proto = vlessProto
+
+        case .fastdns:
+            do {
+                proto = try FastDnsConfigBuilder.buildProtocol(
+                    for: server,
+                    appGroup: Self.appGroup,
+                    bundleID: Self.fastDnsBundleID
+                )
+            } catch {
+                let message = error.localizedDescription
+                lastError = message
+                onLog?(.error, message)
+                return false
+            }
+            proto.disconnectOnSleep = false
+
+        default:
+            let message = "\(server.proto.rawValue) is not supported by the bundled iOS engine. Use VLESS or FastDNS."
             lastError = message
             onLog?(.error, message)
             return false
@@ -88,14 +115,6 @@ final class VPNManager: ObservableObject {
 
         do {
             let mgr = manager ?? NETunnelProviderManager()
-            let proto = NETunnelProviderProtocol()
-            proto.providerBundleIdentifier = Self.extensionBundleID
-            proto.serverAddress = server.endpointText
-            proto.disconnectOnSleep = false
-            proto.providerConfiguration = [
-                "config": config,
-            ]
-
             mgr.protocolConfiguration = proto
             mgr.localizedDescription = "MKG TUNNEL (\(server.name))"
             mgr.isEnabled = true
@@ -114,7 +133,7 @@ final class VPNManager: ObservableObject {
             self.isExtensionInstalled = true
 
             try mgr.connection.startVPNTunnel()
-            onLog?(.vpn, "NEVPNTunnel start requested for \(server.name) (\(server.proto.rawValue) \(server.network))")
+            onLog?(.vpn, "NEVPNTunnel start requested for \(server.name) (\(server.proto.rawValue) \(server.network), \(proto.providerBundleIdentifier ?? ""))")
             return true
         } catch {
             lastError = error.localizedDescription

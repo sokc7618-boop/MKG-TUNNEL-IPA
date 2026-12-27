@@ -11,7 +11,9 @@ final class AppState: ObservableObject {
     @Published var uploadSpeedKBps: Double = 0
     @Published var publicIP: String = ""
     @Published var isCheckingIP = false
-    @Published var configVersion: String = "v25"
+    @Published var configVersion: String = "v26"
+    @Published var isUpdatingCatalogue = false
+    @Published var catalogueStatus: String? = nil
 
     // Servers & Network scope (v1.0.22)
     @Published var servers: [TunnelServer] = []
@@ -104,6 +106,7 @@ final class AppState: ObservableObject {
         static let dnsId = "mkg.dnsId.v2"
         static let premiumExpiry = "mkg.premiumExpiry.v2"
         static let deviceId = "mkg.deviceId.v2"
+        static let catalogueUpdated = "mkg.catalogueUpdated.v2"
     }
 
     static let defaultServers: [TunnelServer] = []
@@ -127,7 +130,10 @@ final class AppState: ObservableObject {
                 self.uploadSpeedKBps = 0
             }
         }
-        log(.info, tag: "APP", message: "MKG TUNNEL v1.1.0 (24) initialized with bundled Xray-core + hev-socks5-tunnel")
+        log(.info, tag: "APP", message: "MKG TUNNEL v1.1.0 (24) initialized with Xray-core + FastDNS/OpenVPN engine")
+        if servers.filter({ !$0.isCustom }).isEmpty {
+            Task { await refreshCatalogue() }
+        }
         if autoConnect || bootSpeedInternet {
             Task {
                 try? await Task.sleep(nanoseconds: 1_400_000_000)
@@ -143,7 +149,9 @@ final class AppState: ObservableObject {
 
     var selectedServer: TunnelServer? {
         if autoServerEnabled {
-            let candidates = servers.filter { $0.proto == .vless && (!$0.isPremiumOnly || isPremium) }
+            let candidates = servers.filter {
+                ($0.proto == .vless || $0.proto == .fastdns) && (!$0.isPremiumOnly || isPremium)
+            }
             if let best = candidates.sorted(by: { ($0.latency ?? 9999) < ($1.latency ?? 9999) }).first {
                 return best
             }
@@ -347,6 +355,72 @@ final class AppState: ObservableObject {
         saveServers()
         log(.info, tag: "IMPORT", message: "Imported \(parsed.count) server(s)")
         return parsed.count
+    }
+
+    /// Fetches the operator server catalogue (FastDNS + VLESS) from GitHub and
+    /// replaces admin servers while preserving local imports and favourites.
+    @discardableResult
+    func refreshCatalogue() async -> (Bool, Int) {
+        guard !isUpdatingCatalogue else { return (false, 0) }
+        isUpdatingCatalogue = true
+        catalogueStatus = language.resolvedIsKhmer ? "កំពុង Update Server JSON..." : "Updating Server JSON..."
+        defer { isUpdatingCatalogue = false }
+
+        log(.info, tag: "NODE", message: "Fetching server JSON from operator catalogue")
+
+        do {
+            let stamp = Int(Date().timeIntervalSince1970)
+            guard let url = URL(string: "\(AdminConfigParser.catalogueURL)?t=\(stamp)") else {
+                throw AdminConfigError.invalidJSON("bad catalogue URL")
+            }
+            var request = URLRequest(url: url)
+            request.cachePolicy = .reloadIgnoringLocalAndRemoteCacheData
+            request.timeoutInterval = 25
+            request.setValue("MKG-TUNNEL-iOS/1.1", forHTTPHeaderField: "User-Agent")
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+                throw AdminConfigError.invalidJSON("HTTP \((response as? HTTPURLResponse)?.statusCode ?? 0)")
+            }
+            let catalogue = try AdminConfigParser.parse(data: data, local: false)
+
+            let oldServers = servers
+            let locals = oldServers.filter { $0.isCustom }
+            let oldSelected = selectedServer
+            let favouriteKeys = Set(oldServers.filter { $0.isFavourite }.map { "\($0.name)|\($0.host)|\($0.port)" })
+
+            var updated = catalogue.servers
+            for index in updated.indices {
+                let key = "\(updated[index].name)|\(updated[index].host)|\(updated[index].port)"
+                if favouriteKeys.contains(key) { updated[index].isFavourite = true }
+            }
+            servers = updated + locals
+
+            if let oldSelected, oldSelected.isCustom, locals.contains(where: { $0.id == oldSelected.id }) {
+                selectedServerID = oldSelected.id
+            } else if let oldSelected,
+                      let match = updated.first(where: {
+                          $0.name == oldSelected.name && $0.host == oldSelected.host && $0.port == oldSelected.port
+                      }) {
+                selectedServerID = match.id
+            } else if selectedServerID == nil || !servers.contains(where: { $0.id == selectedServerID }) {
+                selectedServerID = servers.first?.id
+            }
+            if let version = catalogue.version { configVersion = "v\(version)" }
+            saveServers()
+            UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: Keys.catalogueUpdated)
+
+            let message = language.resolvedIsKhmer
+                ? "Update ជោគជ័យ — \(updated.count) Server (JSON v\(catalogue.version ?? "-"))"
+                : "Updated — \(updated.count) server(s) (JSON v\(catalogue.version ?? "-"))"
+            catalogueStatus = message
+            log(.info, tag: "NODE", message: "\(message); skipped \(catalogue.problems.count)")
+            return (true, updated.count)
+        } catch {
+            let message = error.localizedDescription
+            catalogueStatus = language.resolvedIsKhmer ? "Update បរាជ័យ: \(message)" : "Update failed: \(message)"
+            log(.error, tag: "NODE", message: "Server JSON update failed: \(message)")
+            return (false, 0)
+        }
     }
 
     func importSubscription(from urlString: String) async -> (Int, String?) {
@@ -590,8 +664,9 @@ final class AppState: ObservableObject {
     private func loadServers() {
         if let data = UserDefaults.standard.data(forKey: Keys.servers),
            let decoded = try? JSONDecoder().decode([TunnelServer].self, from: data) {
-            // Drop the old demo catalogue entries (empty credentials, not imported).
-            servers = decoded.filter { !($0.uuidOrPassword.isEmpty && !$0.isCustom) }
+            // Drop old demo entries; keep local imports, VLESS credentials and
+            // parsed FastDNS profiles (which legitimately have no UUID).
+            servers = decoded.filter { $0.isCustom || !$0.uuidOrPassword.isEmpty || $0.rawConfig != nil }
         } else {
             servers = []
         }

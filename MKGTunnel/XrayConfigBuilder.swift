@@ -15,6 +15,7 @@ enum XrayConfigBuilder {
         let serviceName = firstNonBlank(server.serviceName ?? "", network == "grpc" ? "mekong" : "")
         let authority = firstNonBlank(server.authority ?? "", sni)
         let flow = firstNonBlank(server.flow ?? "", "")
+        let hostHeader = firstNonBlank(server.hostHeader ?? "", sni)
 
         var user: [String: Any] = [
             "id": uuid,
@@ -45,11 +46,11 @@ enum XrayConfigBuilder {
             let path = server.path.isEmpty ? "/" : server.path
             if network == "httpupgrade" {
                 var upgrade: [String: Any] = ["path": path]
-                if !sni.isEmpty { upgrade["host"] = sni }
+                if !hostHeader.isEmpty { upgrade["host"] = hostHeader }
                 stream["httpupgradeSettings"] = upgrade
             } else {
                 var ws: [String: Any] = ["path": path]
-                if !sni.isEmpty { ws["headers"] = ["Host": sni] }
+                if !hostHeader.isEmpty { ws["headers"] = ["Host": hostHeader] }
                 stream["wsSettings"] = ws
             }
         default:

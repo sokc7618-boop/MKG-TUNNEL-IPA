@@ -7,6 +7,9 @@ options:
 packages:
   vless-core:
     path: Vendor/vless-core
+  TunnelKit:
+    url: https://github.com/partout-io/tunnelkit
+    exact: 6.3.2
 settings:
   base:
     SWIFT_VERSION: "5.9"
@@ -22,6 +25,10 @@ targets:
     dependencies:
       - target: MKGTunnelPacketExtension
         embed: true
+      - target: MKGFastDnsPacketExtension
+        embed: true
+      - package: TunnelKit
+        product: TunnelKitOpenVPN
     info:
       path: MKGTunnel/Info.plist
       properties:
@@ -101,12 +108,51 @@ targets:
         SKIP_INSTALL: YES
         SUPPORTS_MACCATALYST: NO
 
+  MKGFastDnsPacketExtension:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: MKGFastDnsPacketExtension
+        excludes:
+          - Info.plist
+          - MKGFastDnsPacketExtension.entitlements
+    dependencies:
+      - package: TunnelKit
+        product: TunnelKitOpenVPNAppExtension
+    info:
+      path: MKGFastDnsPacketExtension/Info.plist
+      properties:
+        CFBundleDisplayName: MKG FastDNS Tunnel
+        CFBundleShortVersionString: "1.1.0"
+        CFBundleVersion: "24"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.networkextension.packet-tunnel
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).FastDnsPacketTunnelProvider
+    entitlements:
+      path: MKGFastDnsPacketExtension/MKGFastDnsPacketExtension.entitlements
+      properties:
+        com.apple.developer.networking.networkextension:
+          - packet-tunnel-provider
+        com.apple.security.application-groups:
+          - group.com.mkg.tunnel
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.mkg.tunnel.FastDnsTunnel
+        PRODUCT_NAME: MKGFastDnsPacketExtension
+        CODE_SIGN_ENTITLEMENTS: MKGFastDnsPacketExtension/MKGFastDnsPacketExtension.entitlements
+        DEVELOPMENT_TEAM: ""
+        CODE_SIGN_STYLE: Automatic
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SKIP_INSTALL: YES
+        SUPPORTS_MACCATALYST: NO
+
 schemes:
   MKGTunnel:
     build:
       targets:
         MKGTunnel: all
         MKGTunnelPacketExtension: all
+        MKGFastDnsPacketExtension: all
     run:
       config: Debug
     archive:
