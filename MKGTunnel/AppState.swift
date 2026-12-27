@@ -1,6 +1,7 @@
 import Foundation
 import Network
 import SwiftUI
+import UIKit
 
 @MainActor
 final class AppState: ObservableObject {
@@ -87,6 +88,7 @@ final class AppState: ObservableObject {
         didSet { UserDefaults.standard.set(selectedDNSId, forKey: Keys.dnsId) }
     }
     @Published var deviceId: String = ""
+    @Published var hwid: String = ""
 
     // Sheets
     @Published var showUsageSheet = false
@@ -121,6 +123,7 @@ final class AppState: ObservableObject {
         static let catalogueUpdated = "mkg.catalogueUpdated.v2"
         static let networks = "mkg.networks.v2"
         static let selectedNetwork = "mkg.selectedNetworkID.v2"
+        static let hwid = "mkg.hwid.v2"
     }
 
     static let defaultServers: [TunnelServer] = []
@@ -527,19 +530,92 @@ final class AppState: ObservableObject {
         }
     }
 
+    /// Normalizes a Website import target: `mkg://import?url=...`,
+    /// `https://mkg.khmer.qzz.io/app/import?url=...`, or a direct https Sub URL.
+    func normalizeImportTarget(_ raw: String) -> String? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        if let components = URLComponents(string: trimmed) {
+            let scheme = components.scheme?.lowercased() ?? ""
+            let host = components.host?.lowercased() ?? ""
+            let path = components.path.lowercased()
+            let isAppImport = (scheme == "mkg" && host == "import")
+                || (scheme == "https" && (host == "mkg.khmer.qzz.io" || host == "www.mkg.khmer.qzz.io") && path.hasPrefix("/app/import"))
+            if isAppImport {
+                if let inner = components.queryItems?.first(where: { $0.name.lowercased() == "url" })?.value
+                    ?? components.queryItems?.first(where: { $0.name.lowercased() == "url" })?.value?.removingPercentEncoding {
+                    let decoded = inner.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if decoded.lowercased().hasPrefix("https://") { return decoded }
+                    if decoded.lowercased().hasPrefix("mkg://") { return normalizeImportTarget(decoded) }
+                }
+                return nil
+            }
+        }
+        if trimmed.lowercased().hasPrefix("https://") { return trimmed }
+        return nil
+    }
+
+    func importFromWebsite(input rawInput: String, carrier: WebsiteCarrier) async -> (Int, String?) {
+        let raw = rawInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !raw.isEmpty else { return (0, "Enter a Website Sub link or UUID") }
+
+        var subURL = normalizeImportTarget(raw)
+        if subURL == nil && raw.range(of: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$", options: .regularExpression) != nil {
+            let uuid = raw.lowercased()
+            subURL = "https://cdn.khmer.qzz.io/\(uuid)\(carrier.fileSuffix).txt"
+        }
+        guard let target = subURL else {
+            return (0, "Paste your Website Sub Link (mkg://import or https://…/app/import?url=…) or UUID")
+        }
+        log(.info, tag: "WEBSITE", message: "Importing \(carrier.title) from website")
+        let (count, error) = await importSubscription(from: target)
+        if count > 0 {
+            log(.info, tag: "WEBSITE", message: "Imported \(count) \(carrier.title) server(s) from website")
+            return (count, nil)
+        }
+        return (0, error ?? "No servers found for \(carrier.title)")
+    }
+
     func importSubscription(from urlString: String) async -> (Int, String?) {
         guard let url = URL(string: urlString.trimmingCharacters(in: .whitespacesAndNewlines)),
-              url.scheme == "http" || url.scheme == "https" else {
-            return (0, "Invalid subscription URL")
+              url.scheme?.lowercased() == "https" else {
+            return (0, "Only https:// subscription URLs are allowed")
         }
-        log(.info, tag: "SUB", message: "Fetching subscription: \(url.host ?? urlString)")
+        log(.info, tag: "SUB", message: "Fetching subscription: \(url.host ?? "website")")
         do {
-            let (data, _) = try await URLSession.shared.data(from: url)
-            guard let text = String(data: data, encoding: .utf8) else {
-                return (0, "Could not decode subscription text")
+            var request = URLRequest(url: url)
+            request.cachePolicy = .reloadIgnoringLocalAndRemoteCacheData
+            request.timeoutInterval = 30
+            request.setValue("application/json, text/plain;q=0.9, */*;q=0.5", forHTTPHeaderField: "Accept")
+            request.setValue("MKG-TUNNEL/1.1.0 (iOS)", forHTTPHeaderField: "User-Agent")
+            request.setValue(hwid, forHTTPHeaderField: "X-HWID")
+            request.setValue("iPhone", forHTTPHeaderField: "X-Device-Model")
+            request.setValue("iOS", forHTTPHeaderField: "X-Device-OS")
+            request.setValue(UIDevice.current.systemVersion, forHTTPHeaderField: "X-Ver-OS")
+
+            let (data, response) = try await URLSession.shared.data(for: request)
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            let body = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            guard (200...299).contains(status) else {
+                let reason: String
+                switch status {
+                case 403:
+                    reason = body == "hwid_limit" ? "ឧបករណ៍ពេញកំណត់ (hwid_limit)" : (body == "hwid_required" ? "ត្រូវការ X-HWID" : (body == "abuse_blocked" ? "គណនីត្រូវបានហាមឃាត់ (abuse_blocked)" : "HTTP 403 \(body)"))
+                case 429:
+                    reason = "Website rate limit (429) — សូមព្យាយាមម្តងទៀត"
+                case 503:
+                    reason = "Website Sub មិនទាន់រួចរាល់ (503) \(body)"
+                default:
+                    reason = "Website HTTP \(status) \(body)"
+                }
+                log(.error, tag: "SUB", message: "Subscription fetch failed: \(reason)")
+                return (0, reason)
             }
-            let count = importLinks(text)
-            return (count, count == 0 ? "No supported nodes found in subscription" : nil)
+            guard !body.isEmpty else {
+                return (0, "Subscription body is empty")
+            }
+            let count = importLinks(body)
+            return (count, count == 0 ? "No supported nodes found (Metfone/Cellcard/Smart Sub)" : nil)
         } catch {
             log(.error, tag: "SUB", message: error.localizedDescription)
             return (0, error.localizedDescription)
@@ -718,19 +794,25 @@ final class AppState: ObservableObject {
     }
 
     func handleImportURL(_ url: URL) {
-        guard url.scheme?.lowercased() == "mkg", url.host?.lowercased() == "import" else { return }
-        guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
-              let sub = components.queryItems?.first(where: { $0.name.lowercased() == "url" })?.value?.trimmingCharacters(in: .whitespacesAndNewlines),
-              sub.lowercased().hasPrefix("https://") else {
-            log(.warn, tag: "IMPORT", message: "Invalid mkg://import link")
+        guard let sub = normalizeImportTarget(url.absoluteString), sub.lowercased().hasPrefix("https://") else {
+            log(.warn, tag: "IMPORT", message: "Invalid Website import link")
             return
+        }
+        let detectedCarrier: WebsiteCarrier
+        let lower = sub.lowercased()
+        if lower.contains("fastdnssubjson") || lower.contains("_smart") || lower.contains("c=smart") {
+            detectedCarrier = .smart
+        } else if lower.contains("_cellcard") || lower.contains("c=cellcard") {
+            detectedCarrier = .cellcard
+        } else {
+            detectedCarrier = .metfone
         }
         Task {
             let (count, err) = await importSubscription(from: sub)
             if let err {
-                log(.error, tag: "IMPORT", message: "Deep link import failed: \(err)")
+                log(.error, tag: "IMPORT", message: "Website import (\(detectedCarrier.title)) failed: \(err)")
             } else {
-                log(.info, tag: "IMPORT", message: "Deep link import: \(count) server(s)")
+                log(.info, tag: "IMPORT", message: "Website import (\(detectedCarrier.title)): \(count) server(s)")
             }
         }
     }
@@ -762,6 +844,14 @@ final class AppState: ObservableObject {
             let newId = "MKG-\(UUID().uuidString.prefix(8).uppercased())"
             deviceId = newId
             d.set(newId, forKey: Keys.deviceId)
+        }
+
+        if let existingHwid = d.string(forKey: Keys.hwid), !existingHwid.isEmpty {
+            hwid = existingHwid
+        } else {
+            let generated = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+            hwid = generated
+            d.set(generated, forKey: Keys.hwid)
         }
 
         let exp = d.double(forKey: Keys.premiumExpiry)

@@ -119,6 +119,30 @@ struct TunnelServer: Identifiable, Codable, Equatable {
     }
 }
 
+enum WebsiteCarrier: String, CaseIterable, Identifiable {
+    case metfone
+    case cellcard
+    case smart
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .metfone: return "Metfone"
+        case .cellcard: return "Cellcard"
+        case .smart: return "Smart Axiata"
+        }
+    }
+
+    var fileSuffix: String {
+        switch self {
+        case .metfone: return ""
+        case .cellcard: return "_cellcard"
+        case .smart: return "_smart"
+        }
+    }
+}
+
 /// Selectable Network route from the operator JSON (`networks` array). It
 /// overrides the endpoint Address/Port and Host/SNI of VLESS servers without
 /// mutating the stored server entry.

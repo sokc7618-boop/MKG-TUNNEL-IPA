@@ -116,7 +116,7 @@ struct ServersView: View {
                         Button {
                             showImportSheet = true
                         } label: {
-                            Label("Import Links / Sub / JSON", systemImage: "icloud.and.arrow.down")
+                            Label("Import from Website / Links / Sub / JSON", systemImage: "icloud.and.arrow.down")
                         }
                         Button {
                             showAddSheet = true
