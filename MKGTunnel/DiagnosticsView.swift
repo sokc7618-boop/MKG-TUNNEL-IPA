@@ -11,30 +11,30 @@ struct DiagnosticsView: View {
     private var isDark: Bool { state.isDarkMode }
 
     var body: some View {
-        NavigationStack {
+        AppNavigationStack {
             List {
                 Section("Network") {
-                    LabeledContent("Path Status", value: networkStatus)
-                    LabeledContent("Interface", value: interfaceType)
-                    LabeledContent("Public IP", value: state.publicIP.isEmpty ? "Tap refresh" : state.publicIP)
-                    LabeledContent("Active DNS", value: "\(state.selectedDNS.name) (\(state.selectedDNS.primary))")
+                    MKGLabeledContent("Path Status", value: networkStatus)
+                    MKGLabeledContent("Interface", value: interfaceType)
+                    MKGLabeledContent("Public IP", value: state.publicIP.isEmpty ? "Tap refresh" : state.publicIP)
+                    MKGLabeledContent("Active DNS", value: "\(state.selectedDNS.name) (\(state.selectedDNS.primary))")
                 }
                 .listRowBackground(MKGTheme.card(isDark))
 
                 Section("App & Device") {
-                    LabeledContent("App Version", value: "1.1.0 (24)")
-                    LabeledContent("Config Version", value: state.configVersion)
-                    LabeledContent("iOS Version", value: UIDevice.current.systemVersion)
-                    LabeledContent("Device Model", value: UIDevice.current.model)
-                    LabeledContent("Device ID", value: state.deviceId)
+                    MKGLabeledContent("App Version", value: "1.1.0 (24)")
+                    MKGLabeledContent("Config Version", value: state.configVersion)
+                    MKGLabeledContent("iOS Version", value: UIDevice.current.systemVersion)
+                    MKGLabeledContent("Device Model", value: UIDevice.current.model)
+                    MKGLabeledContent("Device ID", value: state.deviceId)
                 }
                 .listRowBackground(MKGTheme.card(isDark))
 
                 Section("Catalogue Stats") {
-                    LabeledContent("Total Servers", value: "\(state.servers.count)")
-                    LabeledContent("Custom / Local", value: "\(state.servers.filter(\.isCustom).count)")
-                    LabeledContent("Favourites", value: "\(state.servers.filter(\.isFavourite).count)")
-                    LabeledContent("Logs Buffered", value: "\(state.logs.count)")
+                    MKGLabeledContent("Total Servers", value: "\(state.servers.count)")
+                    MKGLabeledContent("Custom / Local", value: "\(state.servers.filter(\.isCustom).count)")
+                    MKGLabeledContent("Favourites", value: "\(state.servers.filter(\.isFavourite).count)")
+                    MKGLabeledContent("Logs Buffered", value: "\(state.logs.count)")
                 }
                 .listRowBackground(MKGTheme.card(isDark))
 
@@ -53,11 +53,11 @@ struct DiagnosticsView: View {
                 }
                 .listRowBackground(MKGTheme.card(isDark))
             }
-            .scrollContentBackground(.hidden)
+            .mkgScrollContentBackgroundHidden()
             .background(MKGTheme.bg(isDark))
             .navigationTitle("Diagnostics")
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .navigationBarTrailing) {
                     Button("Done") { dismiss() }
                 }
             }

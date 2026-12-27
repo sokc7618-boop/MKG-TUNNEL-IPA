@@ -19,7 +19,7 @@ struct LocalServerEditorSheet: View {
     @State private var path = ""
 
     var body: some View {
-        NavigationStack {
+        AppNavigationStack {
             Form {
                 Section("Server Info") {
                     TextField("Name", text: $name)

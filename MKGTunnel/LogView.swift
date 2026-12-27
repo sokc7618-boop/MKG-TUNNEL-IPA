@@ -14,7 +14,7 @@ struct LogView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        AppNavigationStack {
             VStack(spacing: 0) {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
@@ -62,14 +62,14 @@ struct LogView: View {
                         .padding(.vertical, 2)
                         .listRowBackground(MKGTheme.card(isDark))
                     }
-                    .scrollContentBackground(.hidden)
+                    .mkgScrollContentBackgroundHidden()
                     .listStyle(.plain)
                 }
             }
             .background(MKGTheme.bg(isDark))
             .navigationTitle(state.strings.logsTitle)
             .toolbar {
-                ToolbarItemGroup(placement: .topBarTrailing) {
+                ToolbarItemGroup(placement: .navigationBarTrailing) {
                     Button {
                         UIPasteboard.general.string = state.allLogsText
                         copied = true

@@ -9,7 +9,7 @@ struct AboutView: View {
     private var isDark: Bool { state.isDarkMode }
 
     var body: some View {
-        NavigationStack {
+        AppNavigationStack {
             ScrollView {
                 VStack(spacing: 16) {
                     VStack(spacing: 10) {
@@ -30,7 +30,7 @@ struct AboutView: View {
                     .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(MKGTheme.outline(isDark), lineWidth: 1))
 
                     VStack(alignment: .leading, spacing: 10) {
-                        infoRow("Platform", value: "iOS 17.0+ (SwiftUI)")
+                        infoRow("Platform", value: "iOS 15.0+ (SwiftUI)")
                         Divider()
                         infoRow("UI Theme", value: "Mekong Blue UI")
                         Divider()
@@ -71,7 +71,7 @@ struct AboutView: View {
                 DiagnosticsView().environmentObject(state)
             }
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .navigationBarTrailing) {
                     Button("Done") { dismiss() }
                 }
             }

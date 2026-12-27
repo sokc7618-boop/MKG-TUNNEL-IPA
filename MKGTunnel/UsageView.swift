@@ -6,7 +6,7 @@ struct UsageView: View {
     private var isDark: Bool { state.isDarkMode }
 
     var body: some View {
-        NavigationStack {
+        AppNavigationStack {
             ScrollView {
                 VStack(spacing: 16) {
                     VStack(spacing: 12) {
@@ -47,7 +47,7 @@ struct UsageView: View {
             .background(MKGTheme.bg(isDark))
             .navigationTitle(state.strings.usageTitle)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .navigationBarTrailing) {
                     Button("Done") { dismiss() }
                 }
             }

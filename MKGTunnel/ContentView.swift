@@ -130,7 +130,7 @@ struct ContentView: View {
                 selectTab(1)
             }
         }
-        .onChange(of: state.websiteImportNotice) { _, notice in
+        .onChange(of: state.websiteImportNotice) { notice in
             if notice != nil, state.websiteImportSuccess {
                 selectTab(1)
             }
@@ -416,8 +416,8 @@ private struct LiquidGlassTabBar: View {
                 VStack(spacing: 3) {
                     Image(systemName: selected ? tab.selectedIcon : tab.icon)
                         .font(.system(size: 16, weight: selected ? .bold : .medium))
-                        .symbolEffect(.bounce, value: selected)
-                        .scaleEffect(selected ? 1.06 : 1.0)
+                        .scaleEffect(selected ? 1.12 : 1.0)
+                        .animation(.spring(response: 0.30, dampingFraction: 0.62), value: selected)
                     Text(tab.title)
                         .font(.system(size: 9.5, weight: selected ? .bold : .medium))
                         .lineLimit(1)

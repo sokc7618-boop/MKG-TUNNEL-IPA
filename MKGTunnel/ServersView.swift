@@ -76,7 +76,7 @@ struct ServersView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        AppNavigationStack {
             VStack(spacing: 0) {
                 if let toastMessage {
                     Text(toastMessage)

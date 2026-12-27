@@ -10,7 +10,7 @@ struct SpeedView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        AppNavigationStack {
             ScrollView {
                 VStack(spacing: 16) {
                     gaugeCard
@@ -28,7 +28,7 @@ struct SpeedView: View {
             .background(MKGTheme.bg(isDark))
             .navigationTitle(state.strings.speedTitle)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .navigationBarTrailing) {
                     Button {
                         state.showPremiumSheet = true
                     } label: {

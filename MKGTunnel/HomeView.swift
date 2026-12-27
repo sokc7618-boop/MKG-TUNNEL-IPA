@@ -618,7 +618,7 @@ private struct ServerPickerSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
+        AppNavigationStack {
             VStack(spacing: 0) {
                 searchField(text: $query, placeholder: state.strings.searchServers)
                     .padding(.horizontal, 16)
@@ -668,7 +668,7 @@ private struct ServerPickerSheet: View {
                             .listRowBackground(MKGTheme.card(isDark))
                     }
                 }
-                .scrollContentBackground(.hidden)
+                .mkgScrollContentBackgroundHidden()
                 .listStyle(.insetGrouped)
             }
             .background(MKGTheme.bg(isDark))
@@ -717,7 +717,7 @@ private struct NetworkPickerSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
+        AppNavigationStack {
             VStack(spacing: 0) {
                 searchField(text: $query, placeholder: state.strings.selectNetwork)
                     .padding(.horizontal, 16)
@@ -814,7 +814,7 @@ private struct NetworkPickerSheet: View {
                             .listRowBackground(MKGTheme.card(isDark))
                     }
                 }
-                .scrollContentBackground(.hidden)
+                .mkgScrollContentBackgroundHidden()
                 .listStyle(.insetGrouped)
             }
             .background(MKGTheme.bg(isDark))

@@ -15,7 +15,7 @@ struct ImportSheet: View {
     @State private var statusIsError = false
 
     var body: some View {
-        NavigationStack {
+        AppNavigationStack {
             Form {
                 Section("Import from Website — Metfone · Cellcard · Smart Axiata") {
                     Picker("Carrier", selection: $websiteCarrier) {

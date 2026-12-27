@@ -11,7 +11,7 @@ struct PremiumView: View {
     private let telegramBotURL = URL(string: "https://t.me/tasokaibot")!
 
     var body: some View {
-        NavigationStack {
+        AppNavigationStack {
             ScrollView {
                 VStack(spacing: 16) {
                     headerCard
@@ -47,7 +47,7 @@ struct PremiumView: View {
             .background(MKGTheme.bg(isDark))
             .navigationTitle(state.strings.premiumTitle)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .navigationBarTrailing) {
                     Button("Done") { dismiss() }
                 }
             }

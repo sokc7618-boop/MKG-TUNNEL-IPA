@@ -8,7 +8,7 @@ struct SettingsView: View {
     private var isDark: Bool { state.isDarkMode }
 
     var body: some View {
-        NavigationStack {
+        AppNavigationStack {
             List {
                 Section(state.strings.connectionSection) {
                     Toggle(state.strings.autoConnect, isOn: $state.autoConnect)
@@ -93,8 +93,8 @@ struct SettingsView: View {
                             .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(MKGTheme.secondaryText(isDark))
                     }
-                    LabeledContent("Loaded Servers", value: "\(state.servers.count)")
-                    LabeledContent("Config Version", value: state.configVersion)
+                    MKGLabeledContent("Loaded Servers", value: "\(state.servers.count)")
+                    MKGLabeledContent("Config Version", value: state.configVersion)
                 }
                 .listRowBackground(MKGTheme.card(isDark))
 
@@ -157,13 +157,13 @@ struct SettingsView: View {
                 .listRowBackground(MKGTheme.card(isDark))
 
                 Section(state.strings.aboutSection) {
-                    LabeledContent("App", value: "MKG TUNNEL")
-                    LabeledContent(state.strings.version, value: "1.1.0 (24)")
-                    LabeledContent(state.strings.engine, value: "Xray-core + hev-socks5-tunnel")
+                    MKGLabeledContent("App", value: "MKG TUNNEL")
+                    MKGLabeledContent(state.strings.version, value: "1.1.0 (24)")
+                    MKGLabeledContent(state.strings.engine, value: "Xray-core + hev-socks5-tunnel")
                 }
                 .listRowBackground(MKGTheme.card(isDark))
             }
-            .scrollContentBackground(.hidden)
+            .mkgScrollContentBackgroundHidden()
             .background(MKGTheme.bg(isDark))
             .navigationTitle(state.strings.tabSettings)
             .alert("Clear App Data?", isPresented: $showResetConfirm) {

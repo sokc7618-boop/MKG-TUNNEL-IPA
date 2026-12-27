@@ -12,7 +12,7 @@ struct QRCodeSheet: View {
     private let filter = CIFilter.qrCodeGenerator()
 
     var body: some View {
-        NavigationStack {
+        AppNavigationStack {
             VStack(spacing: 18) {
                 Text("\(server.flag) \(server.name)")
                     .font(.system(size: 18, weight: .bold))
@@ -60,7 +60,7 @@ struct QRCodeSheet: View {
             .padding(.top, 24)
             .navigationTitle("Share QR")
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .navigationBarTrailing) {
                     Button("Done") { dismiss() }
                 }
             }

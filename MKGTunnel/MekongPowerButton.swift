@@ -58,7 +58,7 @@ struct MekongPowerButton: View {
         .onAppear {
             phaseStart = Date()
         }
-        .onChange(of: status) { _, _ in
+        .onChange(of: status) { _ in
             phaseStart = Date()
         }
     }
