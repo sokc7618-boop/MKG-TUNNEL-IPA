@@ -356,8 +356,10 @@ private struct LiquidGlassTabBar: View {
                 tabButton(tab)
             }
         }
+        .frame(height: 48)
         .padding(.horizontal, 5)
         .padding(.vertical, 5)
+        .fixedSize(horizontal: false, vertical: true)
         .background {
             ZStack {
                 RoundedRectangle(cornerRadius: 28, style: .continuous)
@@ -428,6 +430,7 @@ private struct LiquidGlassTabBar: View {
                 .contentShape(Rectangle())
             }
             .frame(maxWidth: .infinity)
+            .frame(height: 48)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
