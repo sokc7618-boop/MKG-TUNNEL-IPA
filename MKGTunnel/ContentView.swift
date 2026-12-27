@@ -4,16 +4,41 @@ struct ContentView: View {
     @EnvironmentObject private var state: AppState
     @State private var showSplash = true
     @State private var selectedTab = 0
+    @State private var slideForward = true
     @State private var showDrawer = false
     @State private var showAboutSheet = false
 
     private var isDark: Bool { state.isDarkMode }
 
+    private var tabSelection: Binding<Int> {
+        Binding(
+            get: { selectedTab },
+            set: { selectTab($0) }
+        )
+    }
+
+    private var pageTransition: AnyTransition {
+        .asymmetric(
+            insertion: .move(edge: slideForward ? .trailing : .leading)
+                .combined(with: .opacity),
+            removal: .move(edge: slideForward ? .leading : .trailing)
+                .combined(with: .opacity)
+        )
+    }
+
+    private func selectTab(_ tab: Int) {
+        guard tab != selectedTab, (0...4).contains(tab) else { return }
+        slideForward = tab > selectedTab
+        withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) {
+            selectedTab = tab
+        }
+    }
+
     @ViewBuilder
     private var tabContent: some View {
         switch selectedTab {
         case 0:
-            HomeView(selectedTab: $selectedTab, onOpenMenu: {
+            HomeView(selectedTab: tabSelection, onOpenMenu: {
                 withAnimation(.easeOut(duration: 0.22)) { showDrawer = true }
             })
         case 1:
@@ -29,20 +54,32 @@ struct ContentView: View {
 
     var body: some View {
         ZStack(alignment: .trailing) {
-            tabContent
-                .safeAreaInset(edge: .bottom, spacing: 0) {
-                    CompactTabBar(selectedTab: $selectedTab, isDark: isDark)
-                        .environmentObject(state)
-                }
-                .sheet(isPresented: $state.showUsageSheet) {
-                    UsageView().environmentObject(state)
-                }
-                .sheet(isPresented: $state.showPremiumSheet) {
-                    PremiumView().environmentObject(state)
-                }
-                .sheet(isPresented: $showAboutSheet) {
-                    AboutView().environmentObject(state)
-                }
+            MKGTheme.bg(isDark)
+                .ignoresSafeArea()
+
+            ZStack {
+                tabContent
+                    .id(selectedTab)
+                    .transition(pageTransition)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipped()
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                LiquidGlassTabBar(selectedTab: tabSelection, isDark: isDark)
+                    .environmentObject(state)
+                    .padding(.horizontal, 12)
+                    .padding(.top, 6)
+                    .padding(.bottom, 6)
+            }
+            .sheet(isPresented: $state.showUsageSheet) {
+                UsageView().environmentObject(state)
+            }
+            .sheet(isPresented: $state.showPremiumSheet) {
+                PremiumView().environmentObject(state)
+            }
+            .sheet(isPresented: $showAboutSheet) {
+                AboutView().environmentObject(state)
+            }
 
             // Mekong slide-out navigation drawer
             if showDrawer {
@@ -55,7 +92,7 @@ struct ContentView: View {
 
                 MekongDrawerView(
                     onSelectTab: { tab in
-                        selectedTab = tab
+                        selectTab(tab)
                         withAnimation(.easeOut(duration: 0.2)) { showDrawer = false }
                     },
                     onOpenUsage: {
@@ -220,54 +257,142 @@ private struct SplashView: View {
     }
 }
 
-/// Compact 5-tab bar: smaller icons and Khmer labels, 42pt tall.
-private struct CompactTabBar: View {
+private struct GlassTabSpec: Identifiable {
+    let id: Int
+    let icon: String
+    let selectedIcon: String
+    let title: String
+}
+
+/// Floating Liquid Glass tab bar with a sliding glass selection pill.
+private struct LiquidGlassTabBar: View {
     @EnvironmentObject private var state: AppState
     @Binding var selectedTab: Int
     let isDark: Bool
+    @Namespace private var glassNamespace
 
-    var body: some View {
-        HStack(spacing: 0) {
-            tabItem(0, icon: "house.fill", title: state.strings.tabHome)
-            tabItem(1, icon: "server.rack", title: state.strings.tabServers)
-            tabItem(2, icon: "speedometer", title: state.strings.tabSpeed)
-            tabItem(3, icon: "terminal.fill", title: state.strings.tabLogs)
-            tabItem(4, icon: "gearshape.fill", title: state.strings.tabSettings)
-        }
-        .padding(.horizontal, 4)
-        .padding(.vertical, 4)
-        .background(
-            MKGTheme.card(isDark)
-                .overlay(alignment: .top) {
-                    Rectangle()
-                        .fill(MKGTheme.outline(isDark))
-                        .frame(height: 1)
-                }
-                .ignoresSafeArea(edges: .bottom)
+    private var tabs: [GlassTabSpec] {
+        [
+            GlassTabSpec(id: 0, icon: "house", selectedIcon: "house.fill", title: state.strings.tabHome),
+            GlassTabSpec(id: 1, icon: "server.rack", selectedIcon: "server.rack", title: state.strings.tabServers),
+            GlassTabSpec(id: 2, icon: "speedometer", selectedIcon: "speedometer", title: state.strings.tabSpeed),
+            GlassTabSpec(id: 3, icon: "terminal", selectedIcon: "terminal.fill", title: state.strings.tabLogs),
+            GlassTabSpec(id: 4, icon: "gearshape", selectedIcon: "gearshape.fill", title: state.strings.tabSettings),
+        ]
+    }
+
+    private var glassFill: LinearGradient {
+        LinearGradient(
+            colors: isDark
+                ? [Color.white.opacity(0.16), Color.white.opacity(0.035)]
+                : [Color.white.opacity(0.62), Color.white.opacity(0.22)],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
         )
     }
 
-    private func tabItem(_ tag: Int, icon: String, title: String) -> some View {
-        let selected = selectedTab == tag
+    private var glassStroke: LinearGradient {
+        LinearGradient(
+            colors: isDark
+                ? [Color.white.opacity(0.52), Color.white.opacity(0.08), Color.white.opacity(0.22)]
+                : [Color.white.opacity(0.98), Color.white.opacity(0.34), Color.white.opacity(0.62)],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+    }
+
+    private var pillFill: LinearGradient {
+        LinearGradient(
+            colors: isDark
+                ? [MKGTheme.primary.opacity(0.42), Color.white.opacity(0.11)]
+                : [MKGTheme.primary.opacity(0.18), Color.white.opacity(0.72)],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(tabs) { tab in
+                tabButton(tab)
+            }
+        }
+        .padding(.horizontal, 5)
+        .padding(.vertical, 5)
+        .background {
+            ZStack {
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .fill(.ultraThinMaterial)
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .fill(glassFill)
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .strokeBorder(glassStroke, lineWidth: 1)
+            }
+            .overlay(alignment: .top) {
+                Capsule()
+                    .fill(
+                        LinearGradient(
+                            colors: [Color.white.opacity(isDark ? 0.55 : 0.95), Color.white.opacity(0)],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
+                    )
+                    .frame(height: 1)
+                    .padding(.horizontal, 28)
+                    .padding(.top, 1)
+            }
+            .compositingGroup()
+            .shadow(color: Color.black.opacity(isDark ? 0.38 : 0.16), radius: 18, x: 0, y: 8)
+        }
+    }
+
+    private func tabButton(_ tab: GlassTabSpec) -> some View {
+        let selected = selectedTab == tab.id
         return Button {
-            withAnimation(.easeOut(duration: 0.16)) {
-                selectedTab = tag
-            }
+            selectedTab = tab.id
         } label: {
-            VStack(spacing: 1.5) {
-                Image(systemName: icon)
-                    .font(.system(size: 15, weight: selected ? .bold : .medium))
-                Text(title)
-                    .font(.system(size: 9, weight: selected ? .bold : .medium))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.72)
-                    .multilineTextAlignment(.center)
+            ZStack {
+                if selected {
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .fill(pillFill)
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                                .strokeBorder(
+                                    LinearGradient(
+                                        colors: [Color.white.opacity(isDark ? 0.50 : 0.95), Color.white.opacity(0.08)],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    ),
+                                    lineWidth: 0.9
+                                )
+                        }
+                        .shadow(color: MKGTheme.primary.opacity(isDark ? 0.30 : 0.16), radius: 9, x: 0, y: 4)
+                        .matchedGeometryEffect(id: "liquidGlassSelectedTab", in: glassNamespace)
+                        .padding(.vertical, 3)
+                        .padding(.horizontal, 2)
+                }
+
+                VStack(spacing: 3) {
+                    Image(systemName: selected ? tab.selectedIcon : tab.icon)
+                        .font(.system(size: 16, weight: selected ? .bold : .medium))
+                        .symbolEffect(.bounce, value: selected)
+                        .scaleEffect(selected ? 1.06 : 1.0)
+                    Text(tab.title)
+                        .font(.system(size: 9.5, weight: selected ? .bold : .medium))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.66)
+                        .multilineTextAlignment(.center)
+                }
+                .foregroundStyle(selected ? MKGTheme.primary : MKGTheme.secondaryText(isDark))
+                .padding(.vertical, 6)
+                .frame(maxWidth: .infinity)
+                .contentShape(Rectangle())
             }
-            .foregroundStyle(selected ? MKGTheme.primary : MKGTheme.secondaryText(isDark))
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 2)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(tab.title)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
