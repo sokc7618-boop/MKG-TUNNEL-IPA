@@ -9,6 +9,8 @@ final class AppState: ObservableObject {
     @Published var elapsed: TimeInterval = 0
     @Published var downloadSpeedKBps: Double = 0
     @Published var uploadSpeedKBps: Double = 0
+    @Published var downloadBytes: UInt64 = 0
+    @Published var uploadBytes: UInt64 = 0
     @Published var publicIP: String = ""
     @Published var isCheckingIP = false
     @Published var configVersion: String = "v26"
@@ -23,6 +25,16 @@ final class AppState: ObservableObject {
     }
     @Published var networkScope: NetworkScope = .remote {
         didSet { UserDefaults.standard.set(networkScope.rawValue, forKey: Keys.networkScope) }
+    }
+    @Published var networks: [NetworkProfile] = []
+    @Published var selectedNetworkId: String? = nil {
+        didSet {
+            if let id = selectedNetworkId {
+                UserDefaults.standard.set(id, forKey: Keys.selectedNetwork)
+            } else {
+                UserDefaults.standard.removeObject(forKey: Keys.selectedNetwork)
+            }
+        }
     }
     @Published var isPingingAll = false
 
@@ -107,6 +119,8 @@ final class AppState: ObservableObject {
         static let premiumExpiry = "mkg.premiumExpiry.v2"
         static let deviceId = "mkg.deviceId.v2"
         static let catalogueUpdated = "mkg.catalogueUpdated.v2"
+        static let networks = "mkg.networks.v2"
+        static let selectedNetwork = "mkg.selectedNetworkID.v2"
     }
 
     static let defaultServers: [TunnelServer] = []
@@ -114,6 +128,7 @@ final class AppState: ObservableObject {
     init() {
         loadPreferences()
         loadServers()
+        loadNetworks()
         loadSpeedHistory()
         vpnManager.onLog = { [weak self] level, msg in
             self?.log(level, tag: "NEVPN", message: msg)
@@ -131,7 +146,7 @@ final class AppState: ObservableObject {
             }
         }
         log(.info, tag: "APP", message: "MKG TUNNEL v1.1.0 (24) initialized with Xray-core + FastDNS/OpenVPN engine")
-        if servers.filter({ !$0.isCustom }).isEmpty {
+        if servers.filter({ !$0.isCustom }).isEmpty || networks.isEmpty {
             Task { await refreshCatalogue() }
         }
         if autoConnect || bootSpeedInternet {
@@ -147,19 +162,52 @@ final class AppState: ObservableObject {
     var strings: AppStrings { AppStrings(language: language) }
     var connected: Bool { status == .connected }
 
+    /// Admin VLESS nodes are chosen in the Home "Server" picker.
+    var adminVlessServers: [TunnelServer] {
+        servers.filter { $0.proto == .vless && !$0.isCustom }
+    }
+
+    /// FastDNS admin entries are "Node" entries of the Network picker.
+    var adminFastDnsServers: [TunnelServer] {
+        servers.filter { $0.proto == .fastdns && !$0.isCustom }
+    }
+
+    var localNetworkServers: [TunnelServer] {
+        servers.filter { $0.isCustom }
+    }
+
+    var selectedNetwork: NetworkProfile? {
+        guard let id = selectedNetworkId else { return nil }
+        return networks.first(where: { $0.id == id })
+    }
+
     var selectedServer: TunnelServer? {
+        let base: TunnelServer?
         if autoServerEnabled {
-            let candidates = servers.filter {
-                ($0.proto == .vless || $0.proto == .fastdns) && (!$0.isPremiumOnly || isPremium)
-            }
-            if let best = candidates.sorted(by: { ($0.latency ?? 9999) < ($1.latency ?? 9999) }).first {
-                return best
-            }
+            let candidates = adminVlessServers.filter { !$0.isPremiumOnly || isPremium }
+            base = candidates.sorted(by: { ($0.latency ?? 9999) < ($1.latency ?? 9999) }).first
+                ?? adminVlessServers.first
+        } else if let id = selectedServerID,
+                  let found = servers.first(where: { $0.id == id }) {
+            base = found
+        } else {
+            base = nil
         }
-        if let id = selectedServerID, let found = servers.first(where: { $0.id == id }) {
-            return found
+        guard let base else { return nil }
+        if base.proto == .vless, !base.isCustom, let network = selectedNetwork {
+            return network.apply(to: base)
         }
-        return servers.first
+        return base
+    }
+
+    var serverCardServer: TunnelServer? {
+        if let srv = selectedServer, srv.proto == .vless, !srv.isCustom { return srv }
+        return nil
+    }
+
+    var networkCardServer: TunnelServer? {
+        guard let srv = selectedServer else { return nil }
+        return (srv.proto != .vless || srv.isCustom) ? srv : nil
     }
 
     var selectedDNS: DNSOption {
@@ -221,6 +269,8 @@ final class AppState: ObservableObject {
         status = .connecting
         elapsed = 0
         sessionUsedMB = 0
+        downloadBytes = 0
+        uploadBytes = 0
         lastStatsDown = 0
         lastStatsUp = 0
         log(.vpn, tag: "TUNNEL", message: "Connecting to \(srv.name) (\(srv.proto.rawValue) \(srv.network) · \(networkScope.rawValue))")
@@ -293,6 +343,8 @@ final class AppState: ObservableObject {
 
         downloadSpeedKBps = Double(deltaDown) / 1024.0
         uploadSpeedKBps = Double(deltaUp) / 1024.0
+        downloadBytes = down
+        uploadBytes = up
         sessionUsedMB = Double(down + up) / 1_048_576.0
         let deltaMB = Double(deltaDown + deltaUp) / 1_048_576.0
         if deltaMB > 0 {
@@ -301,7 +353,7 @@ final class AppState: ObservableObject {
         }
     }
 
-    // MARK: - Servers
+    // MARK: - Servers & Network
     func select(_ server: TunnelServer) {
         guard status == .disconnected else {
             log(.warn, tag: "SERVER", message: "Cannot switch server while connected")
@@ -309,8 +361,51 @@ final class AppState: ObservableObject {
         }
         autoServerEnabled = false
         selectedServerID = server.id
+        if !(server.proto == .vless && !server.isCustom) {
+            selectedNetworkId = nil
+        }
         UserDefaults.standard.set(server.id.uuidString, forKey: Keys.selectedID)
         log(.info, tag: "SERVER", message: "Selected \(server.name) (\(server.proto.rawValue))")
+    }
+
+    func selectAutoServer() {
+        guard status == .disconnected else {
+            log(.warn, tag: "SERVER", message: "Cannot switch server while connected")
+            return
+        }
+        autoServerEnabled = true
+        selectedServerID = nil
+        log(.info, tag: "SERVER", message: "Auto Server enabled")
+    }
+
+    func selectNetwork(_ networkId: String?) {
+        guard status == .disconnected else {
+            log(.warn, tag: "NETWORK", message: "Cannot switch network while connected")
+            return
+        }
+        if let networkId, !networks.contains(where: { $0.id == networkId }) {
+            return
+        }
+        selectedNetworkId = networkId
+        if let networkId {
+            autoServerEnabled = true
+            selectedServerID = nil
+            log(.info, tag: "NETWORK", message: "Selected network \(networkId) (Auto Server)")
+        } else {
+            log(.info, tag: "NETWORK", message: "Network override cleared")
+        }
+    }
+
+    func selectNetworkServer(_ server: TunnelServer) {
+        guard status == .disconnected else {
+            log(.warn, tag: "NETWORK", message: "Cannot switch network while connected")
+            return
+        }
+        autoServerEnabled = false
+        selectedNetworkId = nil
+        selectedServerID = server.id
+        UserDefaults.standard.set(server.id.uuidString, forKey: Keys.selectedID)
+        log(.info, tag: "NETWORK", message: "Selected Network server \(server.name)")
     }
 
     func toggleFavourite(_ server: TunnelServer) {
@@ -385,7 +480,8 @@ final class AppState: ObservableObject {
 
             let oldServers = servers
             let locals = oldServers.filter { $0.isCustom }
-            let oldSelected = selectedServer
+            let oldSelectedRaw = selectedServerID.flatMap { id in oldServers.first(where: { $0.id == id }) }
+            let oldNetworkID = selectedNetworkId
             let favouriteKeys = Set(oldServers.filter { $0.isFavourite }.map { "\($0.name)|\($0.host)|\($0.port)" })
 
             var updated = catalogue.servers
@@ -394,24 +490,32 @@ final class AppState: ObservableObject {
                 if favouriteKeys.contains(key) { updated[index].isFavourite = true }
             }
             servers = updated + locals
+            networks = catalogue.networks
+            if let oldNetworkID, !networks.contains(where: { $0.id == oldNetworkID }) {
+                selectedNetworkId = nil
+            }
 
-            if let oldSelected, oldSelected.isCustom, locals.contains(where: { $0.id == oldSelected.id }) {
-                selectedServerID = oldSelected.id
-            } else if let oldSelected,
+            let updatedAdminVless = updated.filter { $0.proto == .vless && !$0.isCustom }
+            if let oldSelectedRaw, oldSelectedRaw.isCustom, locals.contains(where: { $0.id == oldSelectedRaw.id }) {
+                selectedServerID = oldSelectedRaw.id
+            } else if let oldSelectedRaw,
                       let match = updated.first(where: {
-                          $0.name == oldSelected.name && $0.host == oldSelected.host && $0.port == oldSelected.port
+                          $0.name == oldSelectedRaw.name && $0.port == oldSelectedRaw.port
                       }) {
                 selectedServerID = match.id
-            } else if selectedServerID == nil || !servers.contains(where: { $0.id == selectedServerID }) {
-                selectedServerID = servers.first?.id
+            } else if !autoServerEnabled,
+                      selectedServerID == nil || !servers.contains(where: { $0.id == selectedServerID }) {
+                selectedServerID = updatedAdminVless.first?.id ?? updated.first?.id
             }
             if let version = catalogue.version { configVersion = "v\(version)" }
             saveServers()
+            saveNetworks()
+            ServerIconCache.shared.prefetch(updated.map { $0.iconUrl } + networks.map { $0.iconUrl })
             UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: Keys.catalogueUpdated)
 
             let message = language.resolvedIsKhmer
-                ? "Update ជោគជ័យ — \(updated.count) Server (JSON v\(catalogue.version ?? "-"))"
-                : "Updated — \(updated.count) server(s) (JSON v\(catalogue.version ?? "-"))"
+                ? "Update ជោគជ័យ — \(updated.count) Server · \(networks.count) Network (JSON v\(catalogue.version ?? "-"))"
+                : "Updated — \(updated.count) server(s) · \(networks.count) network(s) (JSON v\(catalogue.version ?? "-"))"
             catalogueStatus = message
             log(.info, tag: "NODE", message: "\(message); skipped \(catalogue.problems.count)")
             return (true, updated.count)
@@ -589,13 +693,18 @@ final class AppState: ObservableObject {
     func clearAppData() {
         if status != .disconnected { disconnect() }
         servers = []
+        networks = []
         selectedServerID = nil
+        selectedNetworkId = nil
         autoServerEnabled = false
         networkScope = .remote
         sessionUsedMB = 0
         totalUsedMB = 0
+        downloadBytes = 0
+        uploadBytes = 0
         speedHistory = []
         saveServers()
+        saveNetworks()
         saveSpeedHistory()
         UserDefaults.standard.set(0.0, forKey: Keys.totalUsed)
         log(.warn, tag: "APP", message: "App data reset to defaults")
@@ -644,6 +753,7 @@ final class AppState: ObservableObject {
             networkScope = parsed
         }
         if let dns = d.string(forKey: Keys.dnsId) { selectedDNSId = dns }
+        selectedNetworkId = d.string(forKey: Keys.selectedNetwork)
         totalUsedMB = d.double(forKey: Keys.totalUsed)
 
         if let existingId = d.string(forKey: Keys.deviceId), !existingId.isEmpty {
@@ -674,13 +784,32 @@ final class AppState: ObservableObject {
            let id = UUID(uuidString: idStr) {
             selectedServerID = id
         } else {
-            selectedServerID = servers.first?.id
+            selectedServerID = servers.first(where: { $0.proto == .vless && !$0.isCustom })?.id
+                ?? servers.first?.id
         }
     }
 
     private func saveServers() {
         if let data = try? JSONEncoder().encode(servers) {
             UserDefaults.standard.set(data, forKey: Keys.servers)
+        }
+    }
+
+    private func loadNetworks() {
+        if let data = UserDefaults.standard.data(forKey: Keys.networks),
+           let decoded = try? JSONDecoder().decode([NetworkProfile].self, from: data) {
+            networks = decoded
+        } else {
+            networks = []
+        }
+        if let id = selectedNetworkId, !networks.contains(where: { $0.id == id }) {
+            selectedNetworkId = nil
+        }
+    }
+
+    private func saveNetworks() {
+        if let data = try? JSONEncoder().encode(networks) {
+            UserDefaults.standard.set(data, forKey: Keys.networks)
         }
     }
 

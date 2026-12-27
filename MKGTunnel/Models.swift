@@ -107,6 +107,7 @@ struct TunnelServer: Identifiable, Codable, Equatable {
     var fingerprint: String? = nil
     var hostHeader: String? = nil
     var rawConfig: [String: String]? = nil
+    var iconUrl: String? = nil
     var latency: Int? = nil
     var isCustom: Bool = false
     var isFavourite: Bool = false
@@ -115,6 +116,35 @@ struct TunnelServer: Identifiable, Codable, Equatable {
 
     var endpointText: String {
         "\(host):\(port)"
+    }
+}
+
+/// Selectable Network route from the operator JSON (`networks` array). It
+/// overrides the endpoint Address/Port and Host/SNI of VLESS servers without
+/// mutating the stored server entry.
+struct NetworkProfile: Identifiable, Codable, Hashable {
+    var id: String
+    var name: String
+    var address: String? = nil
+    var host: String? = nil
+    var sni: String? = nil
+    var port: Int? = nil
+    var iconUrl: String? = nil
+    var note: String? = nil
+
+    func apply(to server: TunnelServer) -> TunnelServer {
+        guard server.proto == .vless else { return server }
+        var updated = server
+        if let address, !address.isEmpty { updated.host = address }
+        if let port { updated.port = port }
+        if let host, !host.isEmpty {
+            updated.hostHeader = host
+        }
+        if let sni, !sni.isEmpty {
+            updated.sni = sni
+            updated.authority = sni
+        }
+        return updated
     }
 }
 

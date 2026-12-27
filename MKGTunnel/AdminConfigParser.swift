@@ -5,6 +5,7 @@ struct AdminCatalogue {
     let updatedAt: String?
     let name: String?
     let servers: [TunnelServer]
+    let networks: [NetworkProfile]
     let problems: [String]
 }
 
@@ -77,6 +78,7 @@ enum AdminConfigParser {
             updatedAt: string(root["updated_at"]),
             name: string(root["name"]),
             servers: servers,
+            networks: parseNetworks(root["networks"]),
             problems: problems
         )
     }
@@ -158,6 +160,9 @@ enum AdminConfigParser {
             throw AdminConfigError.invalidJSON("\(id): \(proto.rawValue) is not supported by the iOS engine")
         }
 
+        let iconUrl = string(item["icon"]).flatMap { raw -> String? in
+            raw.lowercased().hasPrefix("https://") && raw.count <= 2048 ? raw : nil
+        }
         var server = TunnelServer(
             name: name,
             host: address,
@@ -176,11 +181,44 @@ enum AdminConfigParser {
             fingerprint: fingerprint,
             hostHeader: hostHeader,
             rawConfig: config,
+            iconUrl: iconUrl,
             isCustom: local,
             isPremiumOnly: false
         )
         server.rawUri = V2RayShareUri.build(from: server) ?? ""
         return server
+    }
+
+    private static func parseNetworks(_ value: Any?) -> [NetworkProfile] {
+        guard let array = value as? [[String: Any]] else { return [] }
+        var result: [NetworkProfile] = []
+        var seen = Set<String>()
+        for item in array {
+            if let enabled = item["enabled"] as? Bool, !enabled { continue }
+            guard let id = string(item["id"]) else { continue }
+            guard id.range(of: "^[A-Za-z0-9._-]{1,64}$", options: .regularExpression) != nil else { continue }
+            if seen.contains(id) { continue }
+            let address = string(item["address"])
+            let host = string(item["host"])
+            let sni = string(item["sni"])
+            guard address != nil || host != nil || sni != nil else { continue }
+            let port = int(item["port"]).flatMap { (1...65535).contains($0) ? $0 : nil }
+            let iconUrl = string(item["icon"]).flatMap { raw -> String? in
+                raw.lowercased().hasPrefix("https://") && raw.count <= 2048 ? raw : nil
+            }
+            seen.insert(id)
+            result.append(NetworkProfile(
+                id: id,
+                name: string(item["name"]) ?? id,
+                address: address,
+                host: host,
+                sni: sni,
+                port: port,
+                iconUrl: iconUrl,
+                note: string(item["note"])
+            ))
+        }
+        return result
     }
 
     private static func tunnelProtocol(_ raw: String) -> TunnelProtocol? {

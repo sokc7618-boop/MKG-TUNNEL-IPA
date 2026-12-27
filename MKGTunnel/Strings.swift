@@ -92,4 +92,28 @@ struct AppStrings {
     var clearAppData: String { km ? "សម្អាតទិន្នន័យកម្មវិធី" : "Clear App Data" }
     var version: String { km ? "កំណែ" : "Version" }
     var engine: String { km ? "ម៉ាស៊ីន" : "Engine" }
+
+    // Home v1.0.23
+    var selectServer: String { km ? "ជ្រើសរើសម៉ាស៊ីនមេ" : "Select server" }
+    var selectNetwork: String { km ? "ជ្រើសរើសបណ្តាញ" : "Select network" }
+    var autoServerSubtitle: String { km ? "ម៉ាស៊ីនមេល្បឿនល្អបំផុត" : "Lowest-latency available server" }
+    var selectServerSubtitle: String { km ? "ចុចដើម្បីជ្រើសម៉ាស៊ីនមេ" : "Tap to choose a server" }
+    var noServersYet: String { km ? "មិនទាន់មានម៉ាស៊ីនមេ" : "No servers yet" }
+    var noServersSubtitle: String { km ? "បើក Servers ដើម្បីទាញ Server JSON" : "Open Servers to load the catalogue" }
+    var defaultNoOverride: String { km ? "លំនាំដើម (គ្មាន override)" : "Default (no override)" }
+    var nodeLabel: String { km ? "Node" : "Node" }
+    var localLabel: String { km ? "មូលដ្ឋាន" : "Local" }
+    var createLabel: String { km ? "បង្កើត" : "CREATE" }
+    var dataLimitLabel: String { km ? "ដែនកំណត់ទិន្នន័យ" : "DATA LIMIT" }
+    var getPremium: String { km ? "ទាញយក Premium" : "Get Premium" }
+    var totalDataUsed: String { km ? "ទិន្នន័យសរុប" : "TOTAL DATA USED" }
+    var downlinkLabel: String { km ? "DOWNLINK" : "DOWNLINK" }
+    var uplinkLabel: String { km ? "UPLINK" : "UPLINK" }
+    var vpnDuration: String { km ? "រយៈពេល VPN" : "VPN Duration" }
+    var notConnectedIP: String { km ? "មិនទាន់ភ្ជាប់" : "not connected" }
+    var checkingIP: String { km ? "កំពុងពិនិត្យ…" : "checking…" }
+    var unavailableIP: String { km ? "មិនអាចប្រើបាន" : "unavailable" }
+    var subscriptionsTitle: String { km ? "Subscription" : "Subscriptions" }
+    var noServersTitle: String { km ? "គ្មានម៉ាស៊ីនមេ" : "No servers" }
+    var noServersMessage: String { km ? "នាំចូល Link ឬ Import Sub ដើម្បីបន្ថែម Server" : "Import v2ray links or use Import Sub to add servers." }
 }
