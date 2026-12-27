@@ -2,10 +2,13 @@ import SwiftUI
 
 @main
 struct MKGTunnelApp: App {
+    @StateObject private var state = AppState()
+
     var body: some Scene {
         WindowGroup {
             ContentView()
-                .preferredColorScheme(.dark)
+                .environmentObject(state)
+                .preferredColorScheme(state.isDarkMode ? .dark : .light)
         }
     }
 }

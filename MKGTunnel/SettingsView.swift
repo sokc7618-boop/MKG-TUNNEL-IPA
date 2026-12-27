@@ -1,29 +1,135 @@
 import SwiftUI
+import UIKit
 
 struct SettingsView: View {
-    @AppStorage("autoConnect") private var autoConnect = false
-    @AppStorage("autoReconnect") private var autoReconnect = true
-    @AppStorage("notifications") private var notifications = true
+    @EnvironmentObject private var state: AppState
+    @State private var showResetConfirm = false
+    @State private var copiedId = false
+    private var isDark: Bool { state.isDarkMode }
 
     var body: some View {
         NavigationStack {
             List {
-                Section("Connection") {
-                    Toggle("Auto connect", isOn: $autoConnect)
-                    Toggle("Auto reconnect", isOn: $autoReconnect)
-                    Toggle("Notifications", isOn: $notifications)
-                }
+                Section(state.strings.connectionSection) {
+                    Toggle(state.strings.autoConnect, isOn: $state.autoConnect)
+                    Toggle(state.strings.autoReconnect, isOn: $state.autoReconnect)
+                    Toggle(state.strings.killSwitch, isOn: $state.killSwitch)
+                    Toggle(state.strings.notifications, isOn: $state.notificationsEnabled)
 
-                Section("About") {
-                    LabeledContent("App", value: "MKG TUNNEL")
-                    LabeledContent("Version", value: "1.0.0")
+                    Picker(state.strings.dnsServer, selection: $state.selectedDNSId) {
+                        ForEach(DNSCatalog.options) { opt in
+                            Text("\(opt.name) (\(opt.primary))").tag(opt.id)
+                        }
+                    }
                 }
+                .listRowBackground(MKGTheme.card(isDark))
+
+                Section(state.strings.performanceSection) {
+                    Toggle(state.strings.bootSpeedInternet, isOn: $state.bootSpeedInternet)
+                    Toggle(state.strings.gamingMode, isOn: $state.gamingMode)
+                }
+                .listRowBackground(MKGTheme.card(isDark))
+
+                Section(state.strings.appearanceSection) {
+                    Picker(state.strings.languageLabel, selection: $state.language) {
+                        ForEach(AppLanguage.allCases) { lang in
+                            Text(lang.displayName).tag(lang)
+                        }
+                    }
+                    Toggle(state.strings.darkMode, isOn: $state.isDarkMode)
+                }
+                .listRowBackground(MKGTheme.card(isDark))
+
+                Section(state.strings.protocolMatrix) {
+                    ForEach(TunnelProtocol.allCases) { proto in
+                        HStack {
+                            Text(proto.rawValue)
+                                .font(.system(size: 13, weight: .semibold))
+                            Spacer()
+                            Text(proto.iosCoreStatus)
+                                .font(.system(size: 10))
+                                .foregroundStyle(MKGTheme.secondaryText(isDark))
+                        }
+                    }
+                }
+                .listRowBackground(MKGTheme.card(isDark))
+
+                Section(state.strings.moreSection) {
+                    Button {
+                        state.showPremiumSheet = true
+                    } label: {
+                        HStack {
+                            Label(state.strings.premiumTitle, systemImage: "crown.fill")
+                                .foregroundStyle(MKGTheme.gold)
+                            Spacer()
+                            if state.isPremium {
+                                Text("ACTIVE")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundStyle(MKGTheme.green)
+                            }
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 12))
+                                .foregroundStyle(MKGTheme.secondaryText(isDark))
+                        }
+                    }
+
+                    Button {
+                        state.showUsageSheet = true
+                    } label: {
+                        HStack {
+                            Label(state.strings.usageTitle, systemImage: "chart.pie.fill")
+                                .foregroundStyle(MKGTheme.orange)
+                            Spacer()
+                            Text(state.dataText)
+                                .font(.system(size: 11))
+                                .foregroundStyle(MKGTheme.secondaryText(isDark))
+                        }
+                    }
+
+                    Button {
+                        UIPasteboard.general.string = state.deviceId
+                        copiedId = true
+                        Task {
+                            try? await Task.sleep(nanoseconds: 1_400_000_000)
+                            copiedId = false
+                        }
+                    } label: {
+                        HStack {
+                            Text(state.strings.deviceId)
+                                .foregroundStyle(MKGTheme.primaryText(isDark))
+                            Spacer()
+                            Text(copiedId ? "Copied" : state.deviceId)
+                                .font(.system(size: 12, design: .monospaced))
+                                .foregroundStyle(MKGTheme.secondaryText(isDark))
+                        }
+                    }
+
+                    Button(role: .destructive) {
+                        showResetConfirm = true
+                    } label: {
+                        Label(state.strings.clearAppData, systemImage: "trash")
+                    }
+                }
+                .listRowBackground(MKGTheme.card(isDark))
+
+                Section(state.strings.aboutSection) {
+                    LabeledContent("App", value: "MKG TUNNEL")
+                    LabeledContent(state.strings.version, value: "1.0.22 (23)")
+                    LabeledContent(state.strings.engine, value: "PacketTunnelProvider (NEVPN)")
+                }
+                .listRowBackground(MKGTheme.card(isDark))
             }
             .scrollContentBackground(.hidden)
-            .background(MKGTheme.background)
-            .navigationTitle("Settings")
-            .toolbarBackground(MKGTheme.background, for: .navigationBar)
-            .toolbarColorScheme(.dark, for: .navigationBar)
+            .background(MKGTheme.bg(isDark))
+            .navigationTitle(state.strings.tabSettings)
+            .alert("Clear App Data?", isPresented: $showResetConfirm) {
+                Button("Cancel", role: .cancel) {}
+                Button("Clear", role: .destructive) {
+                    state.clearAppData()
+                }
+            } message: {
+                Text("This resets custom servers, usage counters, and speed history.")
+            }
         }
         .tint(MKGTheme.orange)
     }

@@ -5,24 +5,23 @@ struct MKGLogo: View {
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: size * 0.30, style: .continuous)
-                .fill(Color(red: 0.03, green: 0.03, blue: 0.035))
-            RoundedRectangle(cornerRadius: size * 0.30, style: .continuous)
-                .stroke(
+            RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
+                .fill(
                     LinearGradient(
-                        colors: [MKGTheme.orange.opacity(0.85), MKGTheme.red.opacity(0.35)],
+                        colors: [MKGTheme.primary, MKGTheme.navy],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
-                    ),
-                    lineWidth: max(1, size * 0.022)
+                    )
                 )
+            RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
+                .stroke(Color.white.opacity(0.28), lineWidth: max(1, size * 0.025))
             MKGPeaks()
                 .fill(
                     LinearGradient(
                         colors: [
-                            Color(red: 1.0, green: 0.82, blue: 0.10),
-                            MKGTheme.orange,
-                            MKGTheme.deepOrange,
+                            Color.white,
+                            Color(hex: "DCEBFF"),
+                            Color(hex: "8FB8FF"),
                         ],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
