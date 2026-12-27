@@ -8,8 +8,7 @@ packages:
   vless-core:
     path: Vendor/vless-core
   TunnelKit:
-    url: https://github.com/partout-io/tunnelkit
-    exactVersion: 6.3.2
+    path: Vendor/TunnelKit
 settings:
   base:
     SWIFT_VERSION: "5.9"

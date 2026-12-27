@@ -18,8 +18,7 @@ let xrayCore: Target = .binaryTarget(name: "XRay", path: "Artifacts/XRay.xcframe
 let package = Package(
   name: "vless-core",
   platforms: [
-    .iOS("15.0"),
-    .macOS("13.0")
+    .iOS("15.0")
   ],
   products: [
     // For a packet tunnel extension target. Deliberately Flutter-free: an
