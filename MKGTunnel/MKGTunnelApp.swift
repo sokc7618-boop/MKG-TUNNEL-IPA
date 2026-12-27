@@ -9,6 +9,9 @@ struct MKGTunnelApp: App {
             ContentView()
                 .environmentObject(state)
                 .preferredColorScheme(state.isDarkMode ? .dark : .light)
+                .onOpenURL { url in
+                    state.handleImportURL(url)
+                }
         }
     }
 }

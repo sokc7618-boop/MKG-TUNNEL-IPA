@@ -54,6 +54,7 @@ jobs:
   build-ipa:
     name: Build iOS IPA
     runs-on: ${{ github.event.inputs.runner || 'macos-15-intel' }}
+    timeout-minutes: 90
 
     steps:
       - name: Checkout repository
@@ -63,6 +64,21 @@ jobs:
         run: |
           xcodebuild -version
           swift --version
+
+      - name: Setup Go for Xray-core
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: Vendor/vless-core/third_party/xray-mobile/go.mod
+          cache: false
+
+      - name: Build Xray-core XCFramework (gRPC + TLS + hev-socks5-tunnel)
+        run: |
+          export PATH="$(go env GOPATH)/bin:$PATH"
+          go install golang.org/x/mobile/cmd/gomobile@v0.0.0-20261011034528-197770444867
+          go install golang.org/x/mobile/cmd/gobind@v0.0.0-20261011034528-197770444867
+          chmod +x Vendor/vless-core/scripts/build_xray_apple.sh
+          ./Vendor/vless-core/scripts/build_xray_apple.sh
+          ls -lh Vendor/vless-core/Artifacts/XRay.xcframework
 
       - name: Install XcodeGen
         run: |

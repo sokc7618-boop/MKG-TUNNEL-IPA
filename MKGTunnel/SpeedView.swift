@@ -101,7 +101,7 @@ struct SpeedView: View {
                 }
             }
 
-            Text(state.selectedServer.name)
+            Text(state.selectedServer?.name ?? "No server")
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(MKGTheme.secondaryText(isDark))
         }

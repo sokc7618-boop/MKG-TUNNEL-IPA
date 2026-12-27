@@ -1,0 +1,165 @@
+name: CI
+
+# Swift and Go. Both run without signing now that the tunnel engine is its own
+# package: the suite used to need a signed macOS app because it lived inside a
+# Flutter example carrying a NetworkExtension entitlement.
+#
+# Go runs twice. Linux has the suite every platform shares; Windows has the
+# files only the Windows core is built from, which Linux does not compile at
+# all, and the registry and route table they are tested against.
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  swift:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+
+      # Resolves the published core; no Go toolchain needed.
+      - name: Test
+        run: swift test
+
+  # The tunnel bridge on an Intel Mac. Its per-connection stack overflowed
+  # there with limits that never failed on Apple silicon, and every other job
+  # runs on Apple silicon.
+  swift-intel:
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+
+      - name: Test the bridge
+        run: swift test --filter TunnelBridgeStackTests
+
+  go:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: third_party/xray-mobile/go.mod
+          cache-dependency-path: third_party/xray-mobile/go.sum
+
+      - name: Test
+        working-directory: third_party/xray-mobile
+        run: go test ./...
+
+      # The protocol loop is ordering between goroutines and little else, so
+      # it is run under the race detector, and often enough for a rare
+      # interleaving to come up. Not the whole module: Xray's own races are
+      # not ours to fail a build on.
+      - name: Race-test the protocol loop
+        working-directory: third_party/xray-mobile
+        run: go test -race -count=50 ./internal/...
+
+      # Fails here in seconds rather than in the Windows job in minutes.
+      - name: Vet the Windows build
+        working-directory: third_party/xray-mobile
+        run: GOOS=windows go vet ./...
+
+      - name: go.mod is tidy
+        working-directory: third_party/xray-mobile
+        run: |
+          go mod tidy
+          git diff --exit-code go.mod go.sum
+
+  windows:
+    # The hosted runner is elevated, which the tests that write the DNS
+    # policy and the route table need; they skip themselves otherwise, so
+    # -v is what shows they ran.
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: third_party/xray-mobile/go.mod
+          cache-dependency-path: third_party/xray-mobile/go.sum
+
+      # The tests that create a real adapter need the driver the core ships
+      # with. Same version and hash as scripts/build_xray_windows.sh.
+      - name: Install wintun
+        shell: pwsh
+        run: |
+          $zip = "$env:RUNNER_TEMP\wintun.zip"
+          Invoke-WebRequest -Uri "https://www.wintun.net/builds/wintun-0.14.1.zip" -OutFile $zip
+          $hash = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLower()
+          if ($hash -ne "07c256185d6ee3652e09fa55c0b673e2624b565e02c4b9091c79ca7d2f24ef51") {
+            throw "wintun.zip does not match its pinned hash: $hash"
+          }
+          Expand-Archive -Path $zip -DestinationPath "$env:RUNNER_TEMP\wintun"
+          Copy-Item "$env:RUNNER_TEMP\wintun\wintun\bin\amd64\wintun.dll" "$env:SystemRoot\System32\wintun.dll"
+
+      - name: Test
+        working-directory: third_party/xray-mobile
+        env:
+          # An adapter that cannot be created here is a failure, not a skip.
+          VLESS_REQUIRE_WINTUN: "1"
+        # Past Go's default of 10 minutes: on the ARM runner each test that
+        # takes IPv6 off an adapter needs about one.
+        run: go test -v -timeout 20m ./...
+
+      - name: Build the core
+        working-directory: third_party/xray-mobile
+        run: go build -o "$env:RUNNER_TEMP\vless_core.exe" ./cmd/vless_core
+
+  windows-11:
+    # The same suite on a client build of Windows: its network stack is not
+    # the server's, and the adapter tests are about exactly that.
+    # The hosted runner is elevated, which the tests that write the DNS
+    # policy and the route table need; they skip themselves otherwise, so
+    # -v is what shows they ran.
+    runs-on: windows-11-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: third_party/xray-mobile/go.mod
+          cache-dependency-path: third_party/xray-mobile/go.sum
+
+      # The tests that create a real adapter need the driver the core ships
+      # with. Same version and hash as scripts/build_xray_windows.sh.
+      - name: Install wintun
+        shell: pwsh
+        run: |
+          $zip = "$env:RUNNER_TEMP\wintun.zip"
+          Invoke-WebRequest -Uri "https://www.wintun.net/builds/wintun-0.14.1.zip" -OutFile $zip
+          $hash = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLower()
+          if ($hash -ne "07c256185d6ee3652e09fa55c0b673e2624b565e02c4b9091c79ca7d2f24ef51") {
+            throw "wintun.zip does not match its pinned hash: $hash"
+          }
+          Expand-Archive -Path $zip -DestinationPath "$env:RUNNER_TEMP\wintun"
+          Copy-Item "$env:RUNNER_TEMP\wintun\wintun\bin\arm64\wintun.dll" "$env:SystemRoot\System32\wintun.dll"
+
+      - name: Test
+        working-directory: third_party/xray-mobile
+        env:
+          # An adapter that cannot be created here is a failure, not a skip.
+          VLESS_REQUIRE_WINTUN: "1"
+        # Past Go's default of 10 minutes: on the ARM runner each test that
+        # takes IPv6 off an adapter needs about one.
+        run: go test -v -timeout 20m ./...
+
+      - name: Build the core
+        working-directory: third_party/xray-mobile
+        run: go build -o "$env:RUNNER_TEMP\vless_core.exe" ./cmd/vless_core

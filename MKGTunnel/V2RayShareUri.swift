@@ -21,6 +21,9 @@ enum V2RayShareUri {
             ]
             if !server.sni.isEmpty { params.append(("sni", server.sni)) }
             if !server.path.isEmpty { params.append(("path", server.path)) }
+            if let service = server.serviceName, !service.isEmpty { params.append(("serviceName", service)) }
+            if let auth = server.authority, !auth.isEmpty { params.append(("authority", auth)) }
+            if let flow = server.flow, !flow.isEmpty { params.append(("flow", flow)) }
             return "vless://\(encode(uuid))@\(authority)?\(query(params))#\(fragment)"
 
         case .trojan:

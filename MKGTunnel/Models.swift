@@ -69,11 +69,12 @@ enum TunnelProtocol: String, CaseIterable, Codable, Identifiable {
 
     var iosCoreStatus: String {
         switch self {
-        case .vless, .vmess, .trojan, .shadowsocks, .socks: return "Xray-core (XCFramework required)"
-        case .hysteria2: return "Hysteria 2 (XCFramework required)"
-        case .openvpn, .fastdns: return "OpenVPN3 (XCFramework required)"
-        case .udpCustom: return "UDP Custom C++ (XCFramework required)"
-        case .slowdns: return "DNSTT Go (XCFramework required)"
+        case .vless: return "Xray-core (bundled gRPC/TLS + hev-socks5-tunnel)"
+        case .vmess, .trojan, .shadowsocks, .socks: return "Not supported by the bundled iOS engine yet"
+        case .hysteria2: return "Not supported by the bundled iOS engine yet"
+        case .openvpn, .fastdns: return "Not supported by the bundled iOS engine yet"
+        case .udpCustom: return "Not supported by the bundled iOS engine yet"
+        case .slowdns: return "Not supported by the bundled iOS engine yet"
         }
     }
 }
@@ -99,6 +100,9 @@ struct TunnelServer: Identifiable, Codable, Equatable {
     var uuidOrPassword: String = ""
     var sni: String = ""
     var path: String = ""
+    var serviceName: String? = nil
+    var authority: String? = nil
+    var flow: String? = nil
     var latency: Int? = nil
     var isCustom: Bool = false
     var isFavourite: Bool = false

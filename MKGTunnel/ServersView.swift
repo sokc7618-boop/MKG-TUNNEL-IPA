@@ -310,7 +310,7 @@ struct ServersView: View {
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(latency < 60 ? MKGTheme.connected : (latency < 120 ? MKGTheme.busy : MKGTheme.error))
             }
-            if !state.autoServerEnabled && state.selectedServer.id == server.id {
+            if !state.autoServerEnabled && state.selectedServer?.id == server.id {
                 Image(systemName: "checkmark.circle.fill")
                     .foregroundStyle(MKGTheme.primary)
             }

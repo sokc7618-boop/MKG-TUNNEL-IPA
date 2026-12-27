@@ -4,6 +4,9 @@ options:
   deploymentTarget:
     iOS: "17.0"
   createIntermediateGroups: true
+packages:
+  vless-core:
+    path: Vendor/vless-core
 settings:
   base:
     SWIFT_VERSION: "5.9"
@@ -23,8 +26,12 @@ targets:
       path: MKGTunnel/Info.plist
       properties:
         CFBundleDisplayName: MKG TUNNEL
-        CFBundleShortVersionString: "1.0.22"
-        CFBundleVersion: "23"
+        CFBundleShortVersionString: "1.1.0"
+        CFBundleVersion: "24"
+        CFBundleURLTypes:
+          - CFBundleURLName: com.mkg.tunnel
+            CFBundleURLSchemes:
+              - mkg
         UILaunchScreen:
           UIColorName: LaunchBackground
         UISupportedInterfaceOrientations:
@@ -64,12 +71,15 @@ targets:
         excludes:
           - Info.plist
           - MKGTunnelPacketExtension.entitlements
+    dependencies:
+      - package: vless-core
+        product: vless-tunnel-support
     info:
       path: MKGTunnelPacketExtension/Info.plist
       properties:
         CFBundleDisplayName: MKG Packet Tunnel
-        CFBundleShortVersionString: "1.0.22"
-        CFBundleVersion: "23"
+        CFBundleShortVersionString: "1.1.0"
+        CFBundleVersion: "24"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.networkextension.packet-tunnel
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).PacketTunnelProvider
@@ -96,6 +106,7 @@ schemes:
     build:
       targets:
         MKGTunnel: all
+        MKGTunnelPacketExtension: all
     run:
       config: Debug
     archive:

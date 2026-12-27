@@ -1,8 +1,15 @@
 import Foundation
 import NetworkExtension
 
+struct TunnelStatsSnapshot {
+    let downloadBytes: UInt64
+    let uploadBytes: UInt64
+    let footprintBytes: UInt64?
+}
+
 /// Host-app controller for Apple's NetworkExtension `NETunnelProviderManager`.
-/// Drives the embedded `MKGTunnelPacketExtension` (`com.mkg.tunnel.PacketTunnel`).
+/// Drives the embedded `MKGTunnelPacketExtension` (`com.mkg.tunnel.PacketTunnel`),
+/// which runs the bundled Xray-core + hev-socks5-tunnel data plane.
 @MainActor
 final class VPNManager: ObservableObject {
     static let extensionBundleID = "com.mkg.tunnel.PacketTunnel"
@@ -62,6 +69,23 @@ final class VPNManager: ObservableObject {
 
     func connect(server: TunnelServer, dns: DNSOption, killSwitch: Bool) async -> Bool {
         lastError = nil
+        guard server.proto == .vless else {
+            let message = "\(server.proto.rawValue) is not supported by the bundled iOS engine. Use a VLESS server."
+            lastError = message
+            onLog?(.error, message)
+            return false
+        }
+        guard let config = XrayConfigBuilder.build(
+            for: server,
+            dnsPrimary: dns.primary,
+            dnsSecondary: dns.secondary
+        ) else {
+            let message = "This VLESS server has an incomplete configuration."
+            lastError = message
+            onLog?(.error, message)
+            return false
+        }
+
         do {
             let mgr = manager ?? NETunnelProviderManager()
             let proto = NETunnelProviderProtocol()
@@ -69,18 +93,7 @@ final class VPNManager: ObservableObject {
             proto.serverAddress = server.endpointText
             proto.disconnectOnSleep = false
             proto.providerConfiguration = [
-                "name": server.name,
-                "host": server.host,
-                "port": server.port,
-                "proto": server.proto.rawValue,
-                "network": server.network,
-                "tls": server.tls,
-                "uuidOrPassword": server.uuidOrPassword,
-                "sni": server.sni,
-                "path": server.path,
-                "rawUri": V2RayShareUri.build(from: server) ?? server.rawUri,
-                "dnsPrimary": dns.primary,
-                "dnsSecondary": dns.secondary,
+                "config": config,
             ]
 
             mgr.protocolConfiguration = proto
@@ -101,11 +114,11 @@ final class VPNManager: ObservableObject {
             self.isExtensionInstalled = true
 
             try mgr.connection.startVPNTunnel()
-            onLog?(.vpn, "NEVPNTunnel start requested for \(server.name) (\(server.proto.rawValue))")
+            onLog?(.vpn, "NEVPNTunnel start requested for \(server.name) (\(server.proto.rawValue) \(server.network))")
             return true
         } catch {
             lastError = error.localizedDescription
-            onLog?(.warn, "NetworkExtension unavailable: \(error.localizedDescription)")
+            onLog?(.error, "NetworkExtension unavailable: \(error.localizedDescription)")
             return false
         }
     }
@@ -113,6 +126,52 @@ final class VPNManager: ObservableObject {
     func disconnect() {
         manager?.connection.stopVPNTunnel()
         onLog?(.vpn, "NEVPNTunnel stop requested")
+    }
+
+    /// Reads real byte counters from the running extension (Tun2SocksKit stats).
+    func fetchStats() async -> TunnelStatsSnapshot? {
+        guard let session = manager?.connection as? NETunnelProviderSession else { return nil }
+        let message = Data("VLESS_STATS".utf8)
+        return await withCheckedContinuation { continuation in
+            let lock = NSLock()
+            var finished = false
+
+            @Sendable func finish(_ value: TunnelStatsSnapshot?) {
+                lock.lock()
+                if finished {
+                    lock.unlock()
+                    return
+                }
+                finished = true
+                lock.unlock()
+                continuation.resume(returning: value)
+            }
+
+            do {
+                try session.sendProviderMessage(message) { response in
+                    guard let response,
+                          let object = try? JSONSerialization.jsonObject(with: response) as? [String: Any] else {
+                        finish(nil)
+                        return
+                    }
+                    let down = (object["totalDownload"] as? NSNumber)?.uint64Value ?? 0
+                    let up = (object["totalUpload"] as? NSNumber)?.uint64Value ?? 0
+                    let footprint = (object["footprintBytes"] as? NSNumber)?.uint64Value
+                    finish(TunnelStatsSnapshot(
+                        downloadBytes: down,
+                        uploadBytes: up,
+                        footprintBytes: footprint
+                    ))
+                }
+            } catch {
+                finish(nil)
+                return
+            }
+
+            DispatchQueue.global().asyncAfter(deadline: .now() + 2.0) {
+                finish(nil)
+            }
+        }
     }
 
     func pullExtensionLogs() -> [String] {

@@ -114,8 +114,8 @@ struct SettingsView: View {
 
                 Section(state.strings.aboutSection) {
                     LabeledContent("App", value: "MKG TUNNEL")
-                    LabeledContent(state.strings.version, value: "1.0.22 (23)")
-                    LabeledContent(state.strings.engine, value: "PacketTunnelProvider (NEVPN)")
+                    LabeledContent(state.strings.version, value: "1.1.0 (24)")
+                    LabeledContent(state.strings.engine, value: "Xray-core + hev-socks5-tunnel")
                 }
                 .listRowBackground(MKGTheme.card(isDark))
             }

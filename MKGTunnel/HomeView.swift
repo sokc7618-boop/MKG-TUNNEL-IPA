@@ -210,42 +210,69 @@ struct HomeView: View {
                 selectedTab = 1
             }
         } label: {
-            HStack(spacing: 12) {
-                Text(state.selectedServer.flag)
-                    .font(.system(size: 22))
-                    .frame(width: 42, height: 42)
-                    .background(MKGTheme.elevated(isDark), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            Group {
+                if let server = state.selectedServer {
+                    HStack(spacing: 12) {
+                        Text(server.flag)
+                            .font(.system(size: 22))
+                            .frame(width: 42, height: 42)
+                            .background(MKGTheme.elevated(isDark), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
 
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 6) {
-                        Text(state.autoServerEnabled ? state.strings.autoServerLabel : state.strings.serverLabel)
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(MKGTheme.primary)
-                        Text(state.selectedServer.proto.rawValue)
-                            .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 1.5)
-                            .background(Color(hex: state.selectedServer.proto.badgeColorHex), in: Capsule())
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack(spacing: 6) {
+                                Text(state.autoServerEnabled ? state.strings.autoServerLabel : state.strings.serverLabel)
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(MKGTheme.primary)
+                                Text(server.proto.rawValue)
+                                    .font(.system(size: 9, weight: .bold))
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 1.5)
+                                    .background(Color(hex: server.proto.badgeColorHex), in: Capsule())
+                            }
+                            Text(server.name)
+                                .font(.system(size: 14.5, weight: .bold))
+                                .foregroundStyle(MKGTheme.primaryText(isDark))
+                            Text(server.country)
+                                .font(.system(size: 11))
+                                .foregroundStyle(MKGTheme.secondaryText(isDark))
+                        }
+
+                        Spacer()
+
+                        if let latency = server.latency {
+                            Text("\(latency) ms")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(latency < 60 ? MKGTheme.connected : (latency < 120 ? MKGTheme.busy : MKGTheme.error))
+                        }
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(MKGTheme.secondaryText(isDark))
                     }
-                    Text(state.selectedServer.name)
-                        .font(.system(size: 14.5, weight: .bold))
-                        .foregroundStyle(MKGTheme.primaryText(isDark))
-                    Text(state.selectedServer.country)
-                        .font(.system(size: 11))
-                        .foregroundStyle(MKGTheme.secondaryText(isDark))
+                } else {
+                    HStack(spacing: 12) {
+                        Image(systemName: "server.rack")
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(MKGTheme.primary)
+                            .frame(width: 42, height: 42)
+                            .background(MKGTheme.elevated(isDark), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(state.strings.serverLabel)
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(MKGTheme.primary)
+                            Text("No server selected")
+                                .font(.system(size: 14.5, weight: .bold))
+                                .foregroundStyle(MKGTheme.primaryText(isDark))
+                            Text("Import Sub from mkg.khmer.qzz.io")
+                                .font(.system(size: 11))
+                                .foregroundStyle(MKGTheme.secondaryText(isDark))
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(MKGTheme.secondaryText(isDark))
+                    }
                 }
-
-                Spacer()
-
-                if let latency = state.selectedServer.latency {
-                    Text("\(latency) ms")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(latency < 60 ? MKGTheme.connected : (latency < 120 ? MKGTheme.busy : MKGTheme.error))
-                }
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(MKGTheme.secondaryText(isDark))
             }
             .padding(13)
             .background(MKGTheme.card(isDark), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -358,7 +385,7 @@ struct HomeView: View {
                             if let ms = srv.latency {
                                 Text("\(ms) ms").font(.system(size: 11, weight: .semibold)).foregroundStyle(MKGTheme.connected)
                             }
-                            if !state.autoServerEnabled && state.selectedServer.id == srv.id {
+                            if !state.autoServerEnabled && state.selectedServer?.id == srv.id {
                                 Image(systemName: "checkmark.circle.fill").foregroundStyle(MKGTheme.primary)
                             }
                         }

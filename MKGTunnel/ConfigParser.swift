@@ -44,13 +44,16 @@ enum ConfigParser {
         let port = components.port ?? (proto == .socks ? 1080 : 443)
         let queryItems = components.queryItems ?? []
         func q(_ key: String) -> String {
-            queryItems.first(where: { $0.name.lowercased() == key })?.value ?? ""
+            queryItems.first(where: { $0.name.lowercased() == key.lowercased() })?.value ?? ""
         }
         let name = components.fragment?.removingPercentEncoding?.trimmingCharacters(in: .whitespacesAndNewlines)
         let displayName = (name?.isEmpty == false) ? name! : "\(proto.rawValue) \(host)"
         let security = q("security").lowercased()
         let tls = proto == .hysteria2 || security == "tls" || security == "reality" || port == 443
         let net = proto == .hysteria2 ? "quic" : (q("type").isEmpty ? "tcp" : q("type"))
+        let sni = q("sni").isEmpty ? (q("authority").isEmpty ? q("peer") : q("authority")) : q("sni")
+        let serviceName = q("serviceName").isEmpty ? q("path") : q("serviceName")
+        let authority = q("authority").isEmpty ? sni : q("authority")
 
         return TunnelServer(
             name: displayName,
@@ -62,8 +65,11 @@ enum ConfigParser {
             network: net,
             tls: tls,
             uuidOrPassword: components.user ?? "",
-            sni: q("sni").isEmpty ? q("peer") : q("sni"),
+            sni: sni,
             path: q("path"),
+            serviceName: serviceName.isEmpty ? nil : serviceName,
+            authority: authority.isEmpty ? nil : authority,
+            flow: q("flow").isEmpty ? nil : q("flow"),
             isCustom: true,
             rawUri: raw
         )

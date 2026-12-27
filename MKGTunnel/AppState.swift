@@ -82,6 +82,9 @@ final class AppState: ObservableObject {
     let vpnManager = VPNManager()
 
     private var timer: Timer?
+    private var lastStatsDown: UInt64 = 0
+    private var lastStatsUp: UInt64 = 0
+    private var statsRequestInFlight = false
 
     private enum Keys {
         static let servers = "mkg.servers.v2"
@@ -103,17 +106,7 @@ final class AppState: ObservableObject {
         static let deviceId = "mkg.deviceId.v2"
     }
 
-    static let defaultServers: [TunnelServer] = [
-        TunnelServer(name: "MKG TUNNEL KH", host: "43.249.32.4", port: 443, country: "Cambodia", flag: "🇰🇭", proto: .vless, network: "ws", tls: true, latency: 24),
-        TunnelServer(name: "MKG HYSTERIA 2 SG", host: "1.1.1.1", port: 443, country: "Singapore", flag: "🇸🇬", proto: .hysteria2, network: "quic", tls: true, latency: 38),
-        TunnelServer(name: "MKG FAST SG-1", host: "1.1.1.1", port: 443, country: "Singapore", flag: "🇸🇬", proto: .vless, network: "grpc", tls: true, latency: 41),
-        TunnelServer(name: "MKG DIRECT TH", host: "8.8.8.8", port: 443, country: "Thailand", flag: "🇹🇭", proto: .vmess, network: "ws", tls: true, latency: 58),
-        TunnelServer(name: "MKG FASTDNS KH", host: "43.249.32.4", port: 53, country: "Cambodia", flag: "🇰🇭", proto: .fastdns, network: "udp", tls: false, latency: 36),
-        TunnelServer(name: "MKG UDP CUSTOM", host: "43.249.32.4", port: 36712, country: "Cambodia", flag: "🇰🇭", proto: .udpCustom, network: "quic", tls: false, latency: 44),
-        TunnelServer(name: "MKG SLOWDNS KH", host: "43.249.32.4", port: 5300, country: "Cambodia", flag: "🇰🇭", proto: .slowdns, network: "dns", tls: false, latency: 112),
-        TunnelServer(name: "MKG TROJAN JP", host: "9.9.9.9", port: 443, country: "Japan", flag: "🇯🇵", proto: .trojan, network: "tcp", tls: true, latency: 82, isPremiumOnly: true),
-        TunnelServer(name: "MKG OPENVPN SG", host: "1.0.0.1", port: 1194, country: "Singapore", flag: "🇸🇬", proto: .openvpn, network: "udp", tls: false, latency: 49, isPremiumOnly: true),
-    ]
+    static let defaultServers: [TunnelServer] = []
 
     init() {
         loadPreferences()
@@ -134,7 +127,7 @@ final class AppState: ObservableObject {
                 self.uploadSpeedKBps = 0
             }
         }
-        log(.info, tag: "APP", message: "MKG TUNNEL v1.0.22 (23) initialized with PacketTunnelProvider")
+        log(.info, tag: "APP", message: "MKG TUNNEL v1.1.0 (24) initialized with bundled Xray-core + hev-socks5-tunnel")
         if autoConnect || bootSpeedInternet {
             Task {
                 try? await Task.sleep(nanoseconds: 1_400_000_000)
@@ -148,9 +141,9 @@ final class AppState: ObservableObject {
     var strings: AppStrings { AppStrings(language: language) }
     var connected: Bool { status == .connected }
 
-    var selectedServer: TunnelServer {
+    var selectedServer: TunnelServer? {
         if autoServerEnabled {
-            let candidates = servers.filter { $0.proto.isV2RayFamily && (!$0.isPremiumOnly || isPremium) }
+            let candidates = servers.filter { $0.proto == .vless && (!$0.isPremiumOnly || isPremium) }
             if let best = candidates.sorted(by: { ($0.latency ?? 9999) < ($1.latency ?? 9999) }).first {
                 return best
             }
@@ -158,7 +151,7 @@ final class AppState: ObservableObject {
         if let id = selectedServerID, let found = servers.first(where: { $0.id == id }) {
             return found
         }
-        return servers.first ?? Self.defaultServers[0]
+        return servers.first
     }
 
     var selectedDNS: DNSOption {
@@ -213,9 +206,16 @@ final class AppState: ObservableObject {
     }
 
     private func connect() {
-        let srv = selectedServer
+        guard let srv = selectedServer else {
+            log(.warn, tag: "TUNNEL", message: "No server selected. Import a Sub link from mkg.khmer.qzz.io first.")
+            return
+        }
         status = .connecting
-        log(.vpn, tag: "TUNNEL", message: "Connecting to \(srv.name) (\(srv.proto.rawValue) · \(networkScope.rawValue))")
+        elapsed = 0
+        sessionUsedMB = 0
+        lastStatsDown = 0
+        lastStatsUp = 0
+        log(.vpn, tag: "TUNNEL", message: "Connecting to \(srv.name) (\(srv.proto.rawValue) \(srv.network) · \(networkScope.rawValue))")
         log(.info, tag: "DNS", message: "Using \(selectedDNS.name) (\(selectedDNS.primary), \(selectedDNS.secondary))")
 
         Task {
@@ -225,17 +225,13 @@ final class AppState: ObservableObject {
                 killSwitch: killSwitch
             )
             if startedRealVPN {
-                // Status updates flow in from NEVPNStatusDidChange
+                // Status updates flow in from NEVPNStatusDidChange.
                 return
             }
-            // Fallback UI session when unsigned sideload lacks NetworkExtension entitlement
-            guard status == .connecting else { return }
-            try? await Task.sleep(nanoseconds: 650_000_000)
-            guard status == .connecting else { return }
-            status = .connected
-            elapsed = 0
-            log(.warn, tag: "TUNNEL", message: "Fallback session active (sign IPA with NetworkExtension entitlement to enable system VPN routing)")
-            startTelemetryTimer()
+            if status == .connecting {
+                status = .disconnected
+            }
+            log(.error, tag: "TUNNEL", message: "Connect failed: \(vpnManager.lastError ?? "NetworkExtension unavailable")")
         }
     }
 
@@ -246,7 +242,7 @@ final class AppState: ObservableObject {
         downloadSpeedKBps = 0
         uploadSpeedKBps = 0
         vpnManager.disconnect()
-        log(.vpn, tag: "TUNNEL", message: "Disconnecting \(selectedServer.name)...")
+        log(.vpn, tag: "TUNNEL", message: "Disconnecting \(selectedServer?.name ?? "server")...")
 
         Task {
             try? await Task.sleep(nanoseconds: 400_000_000)
@@ -259,17 +255,41 @@ final class AppState: ObservableObject {
 
     private func startTelemetryTimer() {
         timer?.invalidate()
+        lastStatsDown = 0
+        lastStatsUp = 0
         timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 guard let self, self.status == .connected else { return }
                 self.elapsed += 1
-                self.downloadSpeedKBps = Double.random(in: 140...1650)
-                self.uploadSpeedKBps = Double.random(in: 50...480)
-                let deltaMB = (self.downloadSpeedKBps + self.uploadSpeedKBps) / 1024.0 / 8.0
-                self.sessionUsedMB += deltaMB
-                self.totalUsedMB += deltaMB
-                UserDefaults.standard.set(self.totalUsedMB, forKey: Keys.totalUsed)
+                await self.pollTelemetry()
             }
+        }
+    }
+
+    private func pollTelemetry() async {
+        guard status == .connected, !statsRequestInFlight else { return }
+        statsRequestInFlight = true
+        defer { statsRequestInFlight = false }
+        guard let stats = await vpnManager.fetchStats() else { return }
+
+        let down = stats.downloadBytes
+        let up = stats.uploadBytes
+        if down < lastStatsDown || up < lastStatsUp {
+            lastStatsDown = 0
+            lastStatsUp = 0
+        }
+        let deltaDown = down - lastStatsDown
+        let deltaUp = up - lastStatsUp
+        lastStatsDown = down
+        lastStatsUp = up
+
+        downloadSpeedKBps = Double(deltaDown) / 1024.0
+        uploadSpeedKBps = Double(deltaUp) / 1024.0
+        sessionUsedMB = Double(down + up) / 1_048_576.0
+        let deltaMB = Double(deltaDown + deltaUp) / 1_048_576.0
+        if deltaMB > 0 {
+            totalUsedMB += deltaMB
+            UserDefaults.standard.set(totalUsedMB, forKey: Keys.totalUsed)
         }
     }
 
@@ -303,11 +323,8 @@ final class AppState: ObservableObject {
     }
 
     func deleteServer(_ server: TunnelServer) {
-        guard server.id != selectedServer.id || status == .disconnected else { return }
+        if selectedServer?.id == server.id && status != .disconnected { return }
         servers.removeAll { $0.id == server.id }
-        if servers.isEmpty {
-            servers = Self.defaultServers
-        }
         if selectedServerID == server.id {
             selectedServerID = servers.first?.id
         }
@@ -323,6 +340,9 @@ final class AppState: ObservableObject {
         }
         for srv in parsed.reversed() {
             servers.insert(srv, at: 0)
+        }
+        if selectedServerID == nil {
+            selectedServerID = parsed.first?.id
         }
         saveServers()
         log(.info, tag: "IMPORT", message: "Imported \(parsed.count) server(s)")
@@ -434,7 +454,7 @@ final class AppState: ObservableObject {
         log(.info, tag: "SPEED", message: "Starting Cloudflare speed test...")
 
         Task {
-            let ping = await tcpPing(host: "1.1.1.1", port: 443) ?? Int.random(in: 28...95)
+            let ping = await tcpPing(host: "1.1.1.1", port: 443) ?? 0
             speedTestPingMs = ping
 
             var dlMbps: Double = 0
@@ -448,19 +468,39 @@ final class AppState: ObservableObject {
                 log(.warn, tag: "SPEED", message: "Download probe failed: \(error.localizedDescription)")
             }
             speedTestDownloadMbps = max(0, dlMbps)
-            speedTestUploadMbps = dlMbps > 0 ? dlMbps * Double.random(in: 0.35...0.65) : 0
+            speedTestUploadMbps = await measureUploadMbps()
 
             let result = SpeedTestResult(
                 pingMs: speedTestPingMs,
                 downloadMbps: speedTestDownloadMbps,
                 uploadMbps: speedTestUploadMbps,
-                serverName: selectedServer.name
+                serverName: selectedServer?.name ?? "No server"
             )
             speedHistory.insert(result, at: 0)
             if speedHistory.count > 15 { speedHistory.removeLast() }
             saveSpeedHistory()
             isSpeedTesting = false
             log(.info, tag: "SPEED", message: String(format: "Result: %d ms · ↓ %.1f Mbps · ↑ %.1f Mbps", result.pingMs, result.downloadMbps, result.uploadMbps))
+        }
+    }
+
+    private func measureUploadMbps() async -> Double {
+        do {
+            var request = URLRequest(url: URL(string: "https://speed.cloudflare.com/__up")!)
+            request.httpMethod = "POST"
+            request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+            let payload = Data(count: 1_000_000)
+            let start = Date()
+            let (_, response) = try await URLSession.shared.upload(for: request, from: payload)
+            guard (response as? HTTPURLResponse)?.statusCode ?? 0 < 400 else {
+                log(.warn, tag: "SPEED", message: "Upload probe was rejected by server")
+                return 0
+            }
+            let elapsed = max(0.05, Date().timeIntervalSince(start))
+            return (Double(payload.count) * 8.0) / elapsed / 1_000_000.0
+        } catch {
+            log(.warn, tag: "SPEED", message: "Upload probe failed: \(error.localizedDescription)")
+            return 0
         }
     }
 
@@ -474,8 +514,8 @@ final class AppState: ObservableObject {
 
     func clearAppData() {
         if status != .disconnected { disconnect() }
-        servers = Self.defaultServers
-        selectedServerID = servers.first?.id
+        servers = []
+        selectedServerID = nil
         autoServerEnabled = false
         networkScope = .remote
         sessionUsedMB = 0
@@ -488,20 +528,28 @@ final class AppState: ObservableObject {
     }
 
     func redeemKey(_ rawKey: String) {
-        let key = rawKey.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-        guard key.hasPrefix("MKG-"), key.count >= 8 else {
-            redeemMessage = language.resolvedIsKhmer ? "ទម្រង់ Key មិនត្រឹមត្រូវ (MKG-XXXX-XXXX)" : "Invalid key format (use MKG-XXXX-XXXX)"
-            log(.warn, tag: "KEY", message: "Rejected invalid key format")
+        redeemMessage = language.resolvedIsKhmer
+            ? "ការបើក Premium តាម Key ត្រូវការភ្ជាប់ Server ពិត — មិនទាន់បានកំណត់ក្នុង Build នេះទេ"
+            : "Online key redemption is not configured in this build"
+        log(.warn, tag: "KEY", message: "Key redemption skipped: no verified redemption endpoint configured")
+    }
+
+    func handleImportURL(_ url: URL) {
+        guard url.scheme?.lowercased() == "mkg", url.host?.lowercased() == "import" else { return }
+        guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let sub = components.queryItems?.first(where: { $0.name.lowercased() == "url" })?.value?.trimmingCharacters(in: .whitespacesAndNewlines),
+              sub.lowercased().hasPrefix("https://") else {
+            log(.warn, tag: "IMPORT", message: "Invalid mkg://import link")
             return
         }
-        let expiry = Calendar.current.date(byAdding: .day, value: 30, to: Date())
-        premiumExpiry = expiry
-        isPremium = true
-        if let expiry {
-            UserDefaults.standard.set(expiry.timeIntervalSince1970, forKey: Keys.premiumExpiry)
+        Task {
+            let (count, err) = await importSubscription(from: sub)
+            if let err {
+                log(.error, tag: "IMPORT", message: "Deep link import failed: \(err)")
+            } else {
+                log(.info, tag: "IMPORT", message: "Deep link import: \(count) server(s)")
+            }
         }
-        redeemMessage = language.resolvedIsKhmer ? "បានបើក Premium រយៈពេល 30 ថ្ងៃ!" : "Premium activated for 30 days!"
-        log(.info, tag: "KEY", message: "Key redeemed successfully")
     }
 
     // MARK: - Persistence
@@ -541,11 +589,11 @@ final class AppState: ObservableObject {
 
     private func loadServers() {
         if let data = UserDefaults.standard.data(forKey: Keys.servers),
-           let decoded = try? JSONDecoder().decode([TunnelServer].self, from: data),
-           !decoded.isEmpty {
-            servers = decoded
+           let decoded = try? JSONDecoder().decode([TunnelServer].self, from: data) {
+            // Drop the old demo catalogue entries (empty credentials, not imported).
+            servers = decoded.filter { !($0.uuidOrPassword.isEmpty && !$0.isCustom) }
         } else {
-            servers = Self.defaultServers
+            servers = []
         }
         if let idStr = UserDefaults.standard.string(forKey: Keys.selectedID),
            let id = UUID(uuidString: idStr) {
