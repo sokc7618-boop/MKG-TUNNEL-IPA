@@ -34,7 +34,7 @@ final class FastDnsPacketTunnelProvider: OpenVPNTunnelProvider {
         }
 
         super.startTunnel(options: options) { [weak self] error in
-            if let error {
+            if error != nil {
                 self?.relay?.stop()
                 self?.relay = nil
             }

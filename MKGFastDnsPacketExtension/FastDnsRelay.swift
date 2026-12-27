@@ -378,7 +378,7 @@ final class FastDnsRelay {
     }
 
     private func setReceiveTimeout(_ fd: Int32, seconds: Int, microseconds: Int) {
-        var timeout = timeval(tv_sec: seconds, tv_usec: microseconds)
+        var timeout = timeval(tv_sec: seconds, tv_usec: Int32(microseconds))
         _ = withUnsafePointer(to: &timeout) {
             Darwin.setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, UnsafeRawPointer($0), socklen_t(MemoryLayout<timeval>.size))
         }
