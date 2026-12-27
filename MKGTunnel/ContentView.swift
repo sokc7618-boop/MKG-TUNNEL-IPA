@@ -9,41 +9,40 @@ struct ContentView: View {
 
     private var isDark: Bool { state.isDarkMode }
 
+    @ViewBuilder
+    private var tabContent: some View {
+        switch selectedTab {
+        case 0:
+            HomeView(selectedTab: $selectedTab, onOpenMenu: {
+                withAnimation(.easeOut(duration: 0.22)) { showDrawer = true }
+            })
+        case 1:
+            ServersView()
+        case 2:
+            SpeedView()
+        case 3:
+            LogView()
+        default:
+            SettingsView()
+        }
+    }
+
     var body: some View {
         ZStack(alignment: .trailing) {
-            TabView(selection: $selectedTab) {
-                HomeView(selectedTab: $selectedTab, onOpenMenu: {
-                    withAnimation(.easeOut(duration: 0.22)) { showDrawer = true }
-                })
-                .tabItem { Label(state.strings.tabHome, systemImage: "house.fill") }
-                .tag(0)
-
-                ServersView()
-                    .tabItem { Label(state.strings.tabServers, systemImage: "server.rack") }
-                    .tag(1)
-
-                SpeedView()
-                    .tabItem { Label(state.strings.tabSpeed, systemImage: "speedometer") }
-                    .tag(2)
-
-                LogView()
-                    .tabItem { Label(state.strings.tabLogs, systemImage: "terminal.fill") }
-                    .tag(3)
-
-                SettingsView()
-                    .tabItem { Label(state.strings.tabSettings, systemImage: "gearshape.fill") }
-                    .tag(4)
-            }
-            .tint(MKGTheme.primary)
-            .sheet(isPresented: $state.showUsageSheet) {
-                UsageView().environmentObject(state)
-            }
-            .sheet(isPresented: $state.showPremiumSheet) {
-                PremiumView().environmentObject(state)
-            }
-            .sheet(isPresented: $showAboutSheet) {
-                AboutView().environmentObject(state)
-            }
+            tabContent
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    CompactTabBar(selectedTab: $selectedTab, isDark: isDark)
+                        .environmentObject(state)
+                }
+                .sheet(isPresented: $state.showUsageSheet) {
+                    UsageView().environmentObject(state)
+                }
+                .sheet(isPresented: $state.showPremiumSheet) {
+                    PremiumView().environmentObject(state)
+                }
+                .sheet(isPresented: $showAboutSheet) {
+                    AboutView().environmentObject(state)
+                }
 
             // Mekong slide-out navigation drawer
             if showDrawer {
@@ -218,5 +217,57 @@ private struct SplashView: View {
                     .padding(.bottom, 26)
             }
         }
+    }
+}
+
+/// Compact 5-tab bar: smaller icons and Khmer labels, 42pt tall.
+private struct CompactTabBar: View {
+    @EnvironmentObject private var state: AppState
+    @Binding var selectedTab: Int
+    let isDark: Bool
+
+    var body: some View {
+        HStack(spacing: 0) {
+            tabItem(0, icon: "house.fill", title: state.strings.tabHome)
+            tabItem(1, icon: "server.rack", title: state.strings.tabServers)
+            tabItem(2, icon: "speedometer", title: state.strings.tabSpeed)
+            tabItem(3, icon: "terminal.fill", title: state.strings.tabLogs)
+            tabItem(4, icon: "gearshape.fill", title: state.strings.tabSettings)
+        }
+        .padding(.horizontal, 4)
+        .padding(.vertical, 4)
+        .background(
+            MKGTheme.card(isDark)
+                .overlay(alignment: .top) {
+                    Rectangle()
+                        .fill(MKGTheme.outline(isDark))
+                        .frame(height: 1)
+                }
+                .ignoresSafeArea(edges: .bottom)
+        )
+    }
+
+    private func tabItem(_ tag: Int, icon: String, title: String) -> some View {
+        let selected = selectedTab == tag
+        return Button {
+            withAnimation(.easeOut(duration: 0.16)) {
+                selectedTab = tag
+            }
+        } label: {
+            VStack(spacing: 1.5) {
+                Image(systemName: icon)
+                    .font(.system(size: 15, weight: selected ? .bold : .medium))
+                Text(title)
+                    .font(.system(size: 9, weight: selected ? .bold : .medium))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.72)
+                    .multilineTextAlignment(.center)
+            }
+            .foregroundStyle(selected ? MKGTheme.primary : MKGTheme.secondaryText(isDark))
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 2)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }

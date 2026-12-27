@@ -1,59 +1,42 @@
 import SwiftUI
 
+/// Android v1.0.23 MkgLogo: dark blue plate with the white two-peak monogram.
 struct MKGLogo: View {
     var size: CGFloat = 44
 
     var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [MKGTheme.primary, MKGTheme.navy],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-            RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
-                .stroke(Color.white.opacity(0.28), lineWidth: max(1, size * 0.025))
-            MKGPeaks()
-                .fill(
-                    LinearGradient(
-                        colors: [
-                            Color.white,
-                            Color(hex: "DCEBFF"),
-                            Color(hex: "8FB8FF"),
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-                .padding(size * 0.19)
+        Canvas { context, canvasSize in
+            let side = min(canvasSize.width, canvasSize.height)
+            let inset = side * 0.03
+            let tileSize = side - inset * 2
+            let tile = CGRect(x: inset, y: inset, width: tileSize, height: tileSize)
+            context.fill(
+                Path(roundedRect: tile, cornerRadius: tileSize * 0.31),
+                with: .color(Color(hex: "0B3D63"))
+            )
+
+            let left = monogramPath(points: [
+                (383, 262), (480, 412), (398, 690), (272, 690),
+            ], side: side)
+            let right = monogramPath(points: [
+                (540, 262), (808, 690), (697, 690), (600, 548), (557, 690), (437, 690),
+            ], side: side)
+            context.fill(left, with: .color(.white))
+            context.fill(right, with: .color(.white))
         }
         .frame(width: size, height: size)
         .accessibilityLabel("MKG TUNNEL")
     }
-}
 
-private struct MKGPeaks: Shape {
-    func path(in rect: CGRect) -> Path {
-        let w = rect.width
-        let h = rect.height
+    private func monogramPath(points: [(CGFloat, CGFloat)], side: CGFloat) -> Path {
         var path = Path()
-
-        path.move(to: CGPoint(x: w * 0.259, y: h * 0.685))
-        path.addLine(to: CGPoint(x: w * 0.352, y: h * 0.315))
-        path.addLine(to: CGPoint(x: w * 0.444, y: h * 0.463))
-        path.addLine(to: CGPoint(x: w * 0.352, y: h * 0.685))
+        for (index, point) in points.enumerated() {
+            let x = (540 + (point.0 - 540) * 0.92) * side / 1080
+            let y = (476 + (point.1 - 476) * 0.92 + 64) * side / 1080
+            if index == 0 { path.move(to: CGPoint(x: x, y: y)) }
+            else { path.addLine(to: CGPoint(x: x, y: y)) }
+        }
         path.closeSubpath()
-
-        path.move(to: CGPoint(x: w * 0.389, y: h * 0.685))
-        path.addLine(to: CGPoint(x: w * 0.556, y: h * 0.315))
-        path.addLine(to: CGPoint(x: w * 0.741, y: h * 0.685))
-        path.addLine(to: CGPoint(x: w * 0.657, y: h * 0.685))
-        path.addLine(to: CGPoint(x: w * 0.574, y: h * 0.546))
-        path.addLine(to: CGPoint(x: w * 0.481, y: h * 0.685))
-        path.closeSubpath()
-
         return path
     }
 }
