@@ -180,26 +180,13 @@ open class VlessPacketTunnelProvider: NEPacketTunnelProvider {
     // MARK: - Runtime
 
     private func findUtunFD() -> Int32? {
-        var ctlInfo = ctl_info()
-        let controlName = "com.apple.net.utun_control"
-        withUnsafeMutablePointer(to: &ctlInfo.ctl_name) { pointer in
-            pointer.withMemoryRebound(to: CChar.self, capacity: MemoryLayout.size(ofValue: pointer.pointee)) {
-                _ = strcpy($0, controlName)
-            }
-        }
+        var buffer = [CChar](repeating: 0, count: Int(IFNAMSIZ))
         for fd: Int32 in 0...1024 {
-            var addr = sockaddr_ctl()
-            var len = socklen_t(MemoryLayout<sockaddr_ctl>.size)
-            let ret = withUnsafeMutablePointer(to: &addr) { pointer in
-                pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                    getpeername(fd, $0, &len)
-                }
+            var length = socklen_t(buffer.count)
+            if getsockopt(fd, 2, 2, &buffer, &length) == 0 {
+                let name = String(cString: buffer)
+                if name.hasPrefix("utun") { return fd }
             }
-            if ret != 0 || addr.sc_family != AF_SYSTEM { continue }
-            if ctlInfo.ctl_id == 0 {
-                if ioctl(fd, CTLIOCGINFO, &ctlInfo) != 0 { continue }
-            }
-            if addr.sc_id == ctlInfo.ctl_id { return fd }
         }
         return nil
     }
