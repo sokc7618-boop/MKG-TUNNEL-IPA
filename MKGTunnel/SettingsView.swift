@@ -158,7 +158,7 @@ struct SettingsView: View {
 
                 Section(state.strings.aboutSection) {
                     MKGLabeledContent("App", value: "MKG TUNNEL")
-                    MKGLabeledContent(state.strings.version, value: "1.1.1 (25)")
+                    MKGLabeledContent(state.strings.version, value: "1.1.2 (26)")
                     MKGLabeledContent(state.strings.engine, value: "Xray-core + hev-socks5-tunnel")
                 }
                 .listRowBackground(MKGTheme.card(isDark))

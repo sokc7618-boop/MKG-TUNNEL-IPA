@@ -109,7 +109,14 @@ enum FastDnsConfigBuilder {
         let hasRedirect = lineList.contains { line in
             line.trimmingCharacters(in: .whitespaces).lowercased().hasPrefix("redirect-gateway")
         }
+        let hasDNS = lineList.contains { line in
+            line.trimmingCharacters(in: .whitespaces).lowercased().hasPrefix("dhcp-option dns")
+        }
         var output = filtered
+        if !hasDNS {
+            output.insert("dhcp-option DNS 1.0.0.1", at: 0)
+            output.insert("dhcp-option DNS 1.1.1.1", at: 0)
+        }
         if !hasRedirect { output.insert("redirect-gateway def1", at: 0) }
         return output.joined(separator: "\n")
     }

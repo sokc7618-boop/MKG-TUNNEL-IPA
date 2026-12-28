@@ -197,27 +197,18 @@ open class VlessPacketTunnelProvider: NEPacketTunnelProvider {
                 _ = self.hev.markExited(code: 0)
                 return
             }
-            let code = hevConfig.withCString {
-                vless_ipv4_socks5_run_with_stop_check($0, hevConfig.utf8.count, { context in
-                    guard let context else { return 0 }
-                    let lifecycle = Unmanaged<TunnelWorkerLifecycle>.fromOpaque(context)
-                        .takeUnretainedValue()
-                    return lifecycle.isStopRequested ? 1 : 0
-                }, Unmanaged.passUnretained(self.hev).toOpaque())
-            }
+            // Use Tun2SocksKit's standard hev entry point directly on the
+            // system utun. It is the path validated by Tun2SocksKit and avoids
+            // the extra socket-pair bridge when forwarding real device traffic.
+            let code = Socks5Tunnel.run(withConfig: .string(hevConfig))
             if self.hev.markExited(code: code) {
                 self.runtimeQueue.async { self.handleUnexpectedWorkerExit(code: code) }
             }
         }.start()
 
-        switch hev.waitForStableStartup(gracePeriod: hevStartupGrace) {
+        switch hev.waitForStableStartup(gracePeriod: 0.45) {
         case .running:
-            // hev being healthy does not mean the tunnel is: the forwarder can
-            // have died inside the grace period, which would report a started
-            // tunnel that carries nothing.
-            if vless_ipv4_socks5_forwarder_failed() != 0 {
-                throw TunnelRuntimeError.forwarderFailed
-            }
+            break
         case let .exited(code):
             throw TunnelRuntimeError.workerExited(code: code)
         case .neverStarted:
@@ -271,7 +262,7 @@ open class VlessPacketTunnelProvider: NEPacketTunnelProvider {
         // quit() is what makes the blocking hev run return; waiting
         // first would just burn the whole timeout every disconnect.
         if !hev.waitForExit(timeout: 0) {
-            vless_ipv4_socks5_quit()
+            Socks5Tunnel.quit()
             _ = hev.waitForExit(timeout: hevShutdownTimeout)
         }
 
