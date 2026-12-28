@@ -173,7 +173,14 @@ extension NetworkSettingsBuilder {
             log.info("Routing.IPv4: Setting default gateway to \(ipv4.defaultGateway)")
         }
 
+        var excludedRoutes: [NEIPv4Route] = []
         for r in allRoutes4 {
+            if let gw = r.gateway, gw.lowercased() == "net_gateway" {
+                let excluded = NEIPv4Route(destinationAddress: r.destination, subnetMask: r.mask)
+                excludedRoutes.append(excluded)
+                log.info("Routing.IPv4: Excluding route \(r.destination)/\(r.mask) (net_gateway)")
+                continue
+            }
             let ipv4Route = NEIPv4Route(destinationAddress: r.destination, subnetMask: r.mask)
             let gw = r.gateway ?? ipv4.defaultGateway
             ipv4Route.gatewayAddress = gw
@@ -182,7 +189,7 @@ extension NetworkSettingsBuilder {
         }
 
         ipv4Settings.includedRoutes = neRoutes
-        ipv4Settings.excludedRoutes = []
+        ipv4Settings.excludedRoutes = excludedRoutes
         return ipv4Settings
     }
 
@@ -201,7 +208,14 @@ extension NetworkSettingsBuilder {
             log.info("Routing.IPv6: Setting default gateway to \(ipv6.defaultGateway)")
         }
 
+        var excludedRoutes: [NEIPv6Route] = []
         for r in allRoutes6 {
+            if let gw = r.gateway, gw.lowercased() == "net_gateway" {
+                let excluded = NEIPv6Route(destinationAddress: r.destination, networkPrefixLength: r.prefixLength as NSNumber)
+                excludedRoutes.append(excluded)
+                log.info("Routing.IPv6: Excluding route \(r.destination)/\(r.prefixLength) (net_gateway)")
+                continue
+            }
             let ipv6Route = NEIPv6Route(destinationAddress: r.destination, networkPrefixLength: r.prefixLength as NSNumber)
             let gw = r.gateway ?? ipv6.defaultGateway
             ipv6Route.gatewayAddress = gw
@@ -210,7 +224,7 @@ extension NetworkSettingsBuilder {
         }
 
         ipv6Settings.includedRoutes = neRoutes
-        ipv6Settings.excludedRoutes = []
+        ipv6Settings.excludedRoutes = excludedRoutes
         return ipv6Settings
     }
 

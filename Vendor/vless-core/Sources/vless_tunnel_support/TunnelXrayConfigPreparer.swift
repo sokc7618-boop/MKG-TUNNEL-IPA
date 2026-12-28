@@ -56,10 +56,13 @@ public enum TunnelXrayConfigPreparer {
 
         guard let outbounds = root["outbounds"] as? [[String: Any]],
               let proxy = outbounds.first(where: { $0["tag"] as? String == "proxy" }),
-              let proxySettings = proxy["settings"] as? [String: Any],
-              let vnext = (proxySettings["vnext"] as? [[String: Any]])?.first,
-              let serverAddress = vnext["address"] as? String
+              let proxySettings = proxy["settings"] as? [String: Any]
         else {
+            throw TunnelConfigError.noProxyOutbound
+        }
+        let vnextServer = (proxySettings["vnext"] as? [[String: Any]])?.first?["address"] as? String
+        let serversServer = (proxySettings["servers"] as? [[String: Any]])?.first?["address"] as? String
+        guard let serverAddress = vnextServer ?? serversServer, !serverAddress.isEmpty else {
             throw TunnelConfigError.noProxyOutbound
         }
 
@@ -95,15 +98,20 @@ public enum TunnelXrayConfigPreparer {
         guard var root = try? JSONSerialization.jsonObject(with: prepared.config) as? [String: Any],
               var outbounds = root["outbounds"] as? [[String: Any]],
               let index = outbounds.firstIndex(where: { $0["tag"] as? String == "proxy" }),
-              var settings = outbounds[index]["settings"] as? [String: Any],
-              var vnext = settings["vnext"] as? [[String: Any]],
-              !vnext.isEmpty
+              var settings = outbounds[index]["settings"] as? [String: Any]
         else {
             throw TunnelConfigError.noProxyOutbound
         }
 
-        vnext[0]["address"] = literal
-        settings["vnext"] = vnext
+        if var vnext = settings["vnext"] as? [[String: Any]], !vnext.isEmpty {
+            vnext[0]["address"] = literal
+            settings["vnext"] = vnext
+        } else if var servers = settings["servers"] as? [[String: Any]], !servers.isEmpty {
+            servers[0]["address"] = literal
+            settings["servers"] = servers
+        } else {
+            throw TunnelConfigError.noProxyOutbound
+        }
         outbounds[index]["settings"] = settings
         root["outbounds"] = outbounds
 

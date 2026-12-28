@@ -88,21 +88,62 @@ enum FastDnsConfigBuilder {
     }
 
     private static func sanitizeProfile(_ raw: String) -> String {
-        let lines = raw
+        let normalized = raw
             .replacingOccurrences(of: "\r\n", with: "\n")
             .replacingOccurrences(of: "\r", with: "\n")
+        let cleaned = cleanInlineBlocks(normalized)
+        let lineList = cleaned
             .split(separator: "\n", omittingEmptySubsequences: false)
             .map(String.init)
 
-        let filtered = lines.filter { line in
+        let filtered = lineList.filter { line in
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             let lower = trimmed.lowercased()
             if lower == "compress" || lower.hasPrefix("compress ") { return false }
             if lower == "comp-lzo" || lower.hasPrefix("comp-lzo ") { return false }
-            if lower.hasPrefix("route ") && lower.contains("net_gateway") { return false }
             return true
         }
-        return filtered.joined(separator: "\n")
+        // FastDNS profile must route all traffic through OpenVPN. Keep the
+        // resolver's `route ... net_gateway` line so TunnelKit can translate it
+        // into an excluded route and keep the DNS relay off the tunnel.
+        let hasRedirect = lineList.contains { line in
+            line.trimmingCharacters(in: .whitespaces).lowercased().hasPrefix("redirect-gateway")
+        }
+        var output = filtered
+        if !hasRedirect { output.insert("redirect-gateway def1", at: 0) }
+        return output.joined(separator: "\n")
+    }
+
+    private static func cleanInlineBlocks(_ text: String) -> String {
+        let blockPattern = #"(?is)<(ca|cert|key|tls-crypt|tls-auth)>\s*(.*?)\s*</\1>"#
+        let pemPattern = #"(?s)-----BEGIN ([A-Za-z0-9 ]+?)-----.*?-----END \1-----"#
+        guard let blockRegex = try? NSRegularExpression(pattern: blockPattern),
+              let pemRegex = try? NSRegularExpression(pattern: pemPattern) else {
+            return text
+        }
+        let source = text as NSString
+        let output = NSMutableString(string: text)
+        let matches = blockRegex.matches(in: text, range: NSRange(location: 0, length: source.length))
+        for match in matches.reversed() {
+            let tag = source.substring(with: match.range(at: 1)).lowercased()
+            let body = source.substring(with: match.range(at: 2))
+            let bodySource = body as NSString
+            let pemMatches = pemRegex.matches(in: body, range: NSRange(location: 0, length: bodySource.length))
+            let found = pemMatches.first { candidate in
+                let label = bodySource.substring(with: candidate.range(at: 1)).uppercased()
+                switch tag {
+                case "ca", "cert": return label == "CERTIFICATE"
+                case "key": return label.contains("PRIVATE KEY")
+                case "tls-crypt", "tls-auth": return label == "OPENVPN STATIC KEY V1"
+                default: return false
+                }
+            }
+            guard let found else { continue }
+            let pem = bodySource.substring(with: found.range)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            output.replaceCharacters(in: match.range, with: "<\(tag)>\n\(pem)\n</\(tag)>")
+        }
+        return output as String
     }
 
     private static func nonEmpty(_ value: String?) -> String? {

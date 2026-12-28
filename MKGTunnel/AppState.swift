@@ -171,7 +171,7 @@ final class AppState: ObservableObject {
         if notificationsEnabled {
             NotificationService.shared.requestAuthorizationIfNeeded()
         }
-        log(.info, tag: "APP", message: "MKG TUNNEL v1.1.0 (24) initialized with Xray-core + FastDNS/OpenVPN engine")
+        log(.info, tag: "APP", message: "MKG TUNNEL v1.1.1 (25) initialized with Xray-core + FastDNS/OpenVPN engine")
         if servers.filter({ !$0.isCustom }).isEmpty || networks.isEmpty {
             Task { await refreshCatalogue() }
         }
@@ -626,7 +626,7 @@ final class AppState: ObservableObject {
             request.cachePolicy = .reloadIgnoringLocalAndRemoteCacheData
             request.timeoutInterval = 30
             request.setValue("application/json, text/plain;q=0.9, */*;q=0.5", forHTTPHeaderField: "Accept")
-            request.setValue("MKG-TUNNEL/1.1.0 (iOS)", forHTTPHeaderField: "User-Agent")
+            request.setValue("MKG-TUNNEL/1.1.1 (iOS)", forHTTPHeaderField: "User-Agent")
             request.setValue(hwid, forHTTPHeaderField: "X-HWID")
             request.setValue("iPhone", forHTTPHeaderField: "X-Device-Model")
             request.setValue("iOS", forHTTPHeaderField: "X-Device-OS")

@@ -20,7 +20,7 @@ struct AboutView: View {
                         Text("Mekong Technology")
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(MKGTheme.primary)
-                        Text("v1.1.0 (Build 24)")
+                        Text("v1.1.1 (Build 25)")
                             .font(.system(size: 12, design: .monospaced))
                             .foregroundStyle(MKGTheme.secondaryText(isDark))
                     }
