@@ -101,9 +101,9 @@ extension OpenVPN {
 
             static let ifconfig6 = NSRegularExpression("^ifconfig-ipv6 +[\\da-fA-F:]+/\\d+ [\\da-fA-F:]+")
 
-            static let route = NSRegularExpression("^route +[\\d\\.]+( +[\\d\\.]+){0,2}")
+            static let route = NSRegularExpression("^route +[\\d\\.]+( +[\\d\\.]+)?( +(?:[\\d\\.]+|net_gateway|vpn_gateway))?")
 
-            static let route6 = NSRegularExpression("^route-ipv6 +[\\da-fA-F:]+/\\d+( +[\\da-fA-F:]+){0,2}")
+            static let route6 = NSRegularExpression("^route-ipv6 +[\\da-fA-F:]+/\\d+( +(?:[\\da-fA-F:]+|net_gateway|vpn_gateway))?")
 
             static let gateway = NSRegularExpression("^route-gateway +[\\d\\.]+")
 
