@@ -171,8 +171,8 @@ final class AppState: ObservableObject {
         if notificationsEnabled {
             NotificationService.shared.requestAuthorizationIfNeeded()
         }
-        log(.info, tag: "APP", message: "MKG TUNNEL v1.1.2 (26) initialized with Xray-core + FastDNS/OpenVPN engine")
-        let currentAppVersion = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.1.2"
+        log(.info, tag: "APP", message: "MKG TUNNEL v1.1.3 (27) initialized with Xray-core + FastDNS/OpenVPN engine")
+        let currentAppVersion = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.1.3"
         let seenAppVersion = UserDefaults.standard.string(forKey: "mkg.appVersionSeen.v2")
         let appVersionChanged = seenAppVersion != currentAppVersion
         if appVersionChanged {
@@ -587,11 +587,16 @@ final class AppState: ObservableObject {
             let isAppImport = (scheme == "mkg" && host == "import")
                 || (scheme == "https" && (host == "mkg.khmer.qzz.io" || host == "www.mkg.khmer.qzz.io") && path.hasPrefix("/app/import"))
             if isAppImport {
-                if let inner = components.queryItems?.first(where: { $0.name.lowercased() == "url" })?.value
-                    ?? components.queryItems?.first(where: { $0.name.lowercased() == "url" })?.value?.removingPercentEncoding {
-                    let decoded = inner.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if decoded.lowercased().hasPrefix("https://") { return decoded }
-                    if decoded.lowercased().hasPrefix("mkg://") { return normalizeImportTarget(decoded) }
+                if var inner = components.queryItems?.first(where: { $0.name.lowercased() == "url" })?.value {
+                    for _ in 0..<4 {
+                        let decoded = inner.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if decoded.lowercased().hasPrefix("https://") { return decoded }
+                        if decoded.lowercased().hasPrefix("mkg://") {
+                            if let nested = normalizeImportTarget(decoded) { return nested }
+                        }
+                        guard let next = decoded.removingPercentEncoding, next != decoded else { break }
+                        inner = next
+                    }
                 }
                 return nil
             }
@@ -607,7 +612,9 @@ final class AppState: ObservableObject {
         var subURL = normalizeImportTarget(raw)
         if subURL == nil && raw.range(of: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$", options: .regularExpression) != nil {
             let uuid = raw.lowercased()
-            subURL = "https://cdn.khmer.qzz.io/\(uuid)\(carrier.fileSuffix).txt"
+            // Always ask the website for the current catalogue by UUID. Smart
+            // returns FastDNS JSON; Metfone/Cellcard return fresh 443 gRPC links.
+            subURL = "https://mkg.khmer.qzz.io/index.php?action=appSub&uuid=\(uuid)&c=\(carrier.rawValue)"
         }
         guard let target = subURL else {
             return (0, "Paste your Website Sub Link (mkg://import or https://…/app/import?url=…) or UUID")
@@ -632,7 +639,7 @@ final class AppState: ObservableObject {
             request.cachePolicy = .reloadIgnoringLocalAndRemoteCacheData
             request.timeoutInterval = 30
             request.setValue("application/json, text/plain;q=0.9, */*;q=0.5", forHTTPHeaderField: "Accept")
-            request.setValue("MKG-TUNNEL/1.1.2 (iOS)", forHTTPHeaderField: "User-Agent")
+            request.setValue("MKG-TUNNEL/1.1.3 (iOS)", forHTTPHeaderField: "User-Agent")
             request.setValue(hwid, forHTTPHeaderField: "X-HWID")
             request.setValue("iPhone", forHTTPHeaderField: "X-Device-Model")
             request.setValue("iOS", forHTTPHeaderField: "X-Device-OS")
