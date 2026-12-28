@@ -200,7 +200,7 @@ open class VlessPacketTunnelProvider: NEPacketTunnelProvider {
             // Use Tun2SocksKit's standard hev entry point directly on the
             // system utun. It is the path validated by Tun2SocksKit and avoids
             // the extra socket-pair bridge when forwarding real device traffic.
-            let code = Socks5Tunnel.run(withConfig: .string(hevConfig))
+            let code = Socks5Tunnel.run(withConfig: .string(content: hevConfig))
             if self.hev.markExited(code: code) {
                 self.runtimeQueue.async { self.handleUnexpectedWorkerExit(code: code) }
             }
