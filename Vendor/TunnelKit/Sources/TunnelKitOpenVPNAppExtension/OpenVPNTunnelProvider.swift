@@ -106,10 +106,11 @@ open class OpenVPNTunnelProvider: NEPacketTunnelProvider {
 
     private var cachesURL: URL {
         let appGroup = cfg.appGroup
-        guard let containerURL = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup) else {
-            fatalError("No access to app group: \(appGroup)")
+        if let containerURL = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup) {
+            return containerURL.appendingPathComponent("Library/Caches/")
         }
-        return containerURL.appendingPathComponent("Library/Caches/")
+        return FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
     }
 
     // MARK: Tunnel configuration
@@ -618,11 +619,13 @@ extension OpenVPNTunnelProvider {
             log.addDestination(console)
         }
 
-        let file = FileDestination(logFileURL: cfg._appexDebugLogURL)
-        file.minLevel = logLevel
-        file.format = logFormat
-        file.logFileMaxSize = maxLogSize
-        log.addDestination(file)
+        if let logFileURL = cfg._appexDebugLogURL {
+            let file = FileDestination(logFileURL: logFileURL)
+            file.minLevel = logLevel
+            file.format = logFormat
+            file.logFileMaxSize = maxLogSize
+            log.addDestination(file)
+        }
 
         // store path for clients
         cfg._appexSetDebugLogPath()

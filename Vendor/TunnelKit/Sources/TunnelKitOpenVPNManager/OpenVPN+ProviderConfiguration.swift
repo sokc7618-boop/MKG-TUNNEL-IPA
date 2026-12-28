@@ -174,8 +174,9 @@ extension OpenVPN.ProviderConfiguration {
         guard let path = debugLogPath else {
             return nil
         }
-        return FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)?
-            .appendingPathComponent(path)
+        let base = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)
+            ?? FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+        return base?.appendingPathComponent(path)
     }
 
     public func _appexSetDebugLogPath() {

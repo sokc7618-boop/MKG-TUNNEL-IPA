@@ -112,12 +112,27 @@ enum FastDnsConfigBuilder {
         let hasDNS = lineList.contains { line in
             line.trimmingCharacters(in: .whitespaces).lowercased().hasPrefix("dhcp-option dns")
         }
+        let hasTunMtu = lineList.contains { line in
+            let lower = line.trimmingCharacters(in: .whitespaces).lowercased()
+            return lower == "tun-mtu" || lower.hasPrefix("tun-mtu ")
+        }
+        let hasMssFix = lineList.contains { line in
+            let lower = line.trimmingCharacters(in: .whitespaces).lowercased()
+            return lower == "mssfix" || lower.hasPrefix("mssfix ")
+        }
+        let hasKeepAlive = lineList.contains { line in
+            let lower = line.trimmingCharacters(in: .whitespaces).lowercased()
+            return lower.hasPrefix("keepalive ") || lower.hasPrefix("ping ") || lower.hasPrefix("ping-restart ")
+        }
         var output = filtered
         if !hasDNS {
             output.insert("dhcp-option DNS 1.0.0.1", at: 0)
             output.insert("dhcp-option DNS 1.1.1.1", at: 0)
         }
         if !hasRedirect { output.insert("redirect-gateway def1", at: 0) }
+        if !hasTunMtu { output.insert("tun-mtu 1300", at: 0) }
+        if !hasMssFix { output.insert("mssfix 1000", at: 0) }
+        if !hasKeepAlive { output.insert("keepalive 10 60", at: 0) }
         return output.joined(separator: "\n")
     }
 
