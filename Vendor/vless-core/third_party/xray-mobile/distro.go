@@ -37,8 +37,10 @@ import (
 	// this into the closure.
 	_ "github.com/xtls/xray-core/app/router"
 
-	// Inbound: the loopback SOCKS the tun2socks bridge talks to.
+	// Inbound: native TUN on iOS (XRAY_TUN_FD from NetworkExtension) and the
+	// loopback SOCKS retained for the existing config preparer/probe path.
 	_ "github.com/xtls/xray-core/proxy/socks"
+	_ "github.com/xtls/xray-core/proxy/tun"
 
 	// Outbounds: the V2Ray protocol clients, plus direct and block.
 	_ "github.com/xtls/xray-core/proxy/blackhole"

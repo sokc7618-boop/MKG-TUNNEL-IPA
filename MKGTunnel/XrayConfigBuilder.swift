@@ -18,17 +18,38 @@ enum XrayConfigBuilder {
 
         let config: [String: Any] = [
             "log": ["loglevel": "warning"],
+            "stats": [:],
+            "policy": [
+                "system": [
+                    "statsOutboundUplink": true,
+                    "statsOutboundDownlink": true,
+                ],
+                "levels": [
+                    "8": [
+                        "handshake": 4,
+                        "connIdle": 300,
+                        "uplinkOnly": 1,
+                        "downlinkOnly": 1,
+                    ],
+                ],
+            ],
             "dns": [
                 "servers": [dnsPrimary, dnsSecondary],
                 "queryStrategy": "UseIPv4",
             ],
             "inbounds": [
                 [
+                    "tag": "tun-in",
+                    "port": 0,
+                    "protocol": "tun",
+                    "settings": ["name": "utun", "MTU": 1500, "userLevel": 8],
+                ],
+                [
                     "tag": "socks-in",
                     "listen": "127.0.0.1",
                     "port": 10808,
                     "protocol": "socks",
-                    "settings": ["auth": "noauth", "udp": true],
+                    "settings": ["auth": "noauth", "udp": true, "userLevel": 8],
                 ],
             ],
             "outbounds": [
@@ -47,8 +68,8 @@ enum XrayConfigBuilder {
             "routing": [
                 "domainStrategy": "AsIs",
                 "rules": [
-                    ["type": "field", "inboundTag": ["socks-in"], "port": "53", "outboundTag": "dns-out"],
-                    ["type": "field", "inboundTag": ["socks-in"], "outboundTag": "proxy"],
+                    ["type": "field", "inboundTag": ["tun-in", "socks-in"], "port": "53", "outboundTag": "dns-out"],
+                    ["type": "field", "inboundTag": ["tun-in", "socks-in"], "outboundTag": "proxy"],
                 ],
             ],
         ]

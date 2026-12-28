@@ -171,8 +171,8 @@ final class AppState: ObservableObject {
         if notificationsEnabled {
             NotificationService.shared.requestAuthorizationIfNeeded()
         }
-        log(.info, tag: "APP", message: "MKG TUNNEL v1.1.3 (27) initialized with Xray-core + FastDNS/OpenVPN engine")
-        let currentAppVersion = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.1.3"
+        log(.info, tag: "APP", message: "MKG TUNNEL v1.1.4 (28) initialized with Xray-core + FastDNS/OpenVPN engine")
+        let currentAppVersion = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.1.4"
         let seenAppVersion = UserDefaults.standard.string(forKey: "mkg.appVersionSeen.v2")
         let appVersionChanged = seenAppVersion != currentAppVersion
         if appVersionChanged {
@@ -639,7 +639,7 @@ final class AppState: ObservableObject {
             request.cachePolicy = .reloadIgnoringLocalAndRemoteCacheData
             request.timeoutInterval = 30
             request.setValue("application/json, text/plain;q=0.9, */*;q=0.5", forHTTPHeaderField: "Accept")
-            request.setValue("MKG-TUNNEL/1.1.3 (iOS)", forHTTPHeaderField: "User-Agent")
+            request.setValue("MKG-TUNNEL/1.1.4 (iOS)", forHTTPHeaderField: "User-Agent")
             request.setValue(hwid, forHTTPHeaderField: "X-HWID")
             request.setValue("iPhone", forHTTPHeaderField: "X-Device-Model")
             request.setValue("iOS", forHTTPHeaderField: "X-Device-OS")

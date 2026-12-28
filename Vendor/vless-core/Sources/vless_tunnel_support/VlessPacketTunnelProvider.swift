@@ -5,6 +5,7 @@
 //  one place rather than being copied per platform.
 //
 
+import Darwin
 import Foundation
 import NetworkExtension
 import Tun2SocksKit
@@ -154,10 +155,18 @@ open class VlessPacketTunnelProvider: NEPacketTunnelProvider {
             completionHandler?(nil)
             return
         }
-        let stats = Socks5Tunnel.stats
+        var totalUpload: UInt64 = 0
+        var totalDownload: UInt64 = 0
+        let rawStats = XRayQueryStats("proxy")
+        for line in rawStats.split(separator: "\n") {
+            let parts = line.components(separatedBy: ">>>")
+            guard parts.count == 2, let value = UInt64(parts[1]) else { continue }
+            if parts[0] == "uplink" { totalUpload = value }
+            if parts[0] == "downlink" { totalDownload = value }
+        }
         var payload: [String: Any] = [
-            "totalDownload": stats.down.bytes,
-            "totalUpload": stats.up.bytes,
+            "totalDownload": totalDownload,
+            "totalUpload": totalUpload,
             "latestHandshake": 0,
         ]
         // The extension's own footprint — the app cannot measure this itself,
@@ -170,50 +179,46 @@ open class VlessPacketTunnelProvider: NEPacketTunnelProvider {
 
     // MARK: - Runtime
 
+    private func findUtunFD() -> Int32? {
+        var ctlInfo = ctl_info()
+        let controlName = "com.apple.net.utun_control"
+        withUnsafeMutablePointer(to: &ctlInfo.ctl_name) { pointer in
+            pointer.withMemoryRebound(to: CChar.self, capacity: MemoryLayout.size(ofValue: pointer.pointee)) {
+                _ = strcpy($0, controlName)
+            }
+        }
+        for fd: Int32 in 0...1024 {
+            var addr = sockaddr_ctl()
+            var len = socklen_t(MemoryLayout<sockaddr_ctl>.size)
+            let ret = withUnsafeMutablePointer(to: &addr) { pointer in
+                pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                    getpeername(fd, $0, &len)
+                }
+            }
+            if ret != 0 || addr.sc_family != AF_SYSTEM { continue }
+            if ctlInfo.ctl_id == 0 {
+                if ioctl(fd, CTLIOCGINFO, &ctlInfo) != 0 { continue }
+            }
+            if addr.sc_id == ctlInfo.ctl_id { return fd }
+        }
+        return nil
+    }
+
     private func startRuntime(_ prepared: PreparedTunnelConfig) throws {
+        guard let utun = findUtunFD() else {
+            os_log("[TUNNEL] utun fd not found", log: log, type: .error)
+            throw TunnelRuntimeError.forwarderFailed
+        }
+        let fdText = String(utun)
+        _ = fdText.withCString { setenv("XRAY_TUN_FD", $0, 1) }
+        _ = fdText.withCString { setenv("xray.tun.fd", $0, 1) }
+        os_log("[TUNNEL] native Xray TUN fd=%d", log: log, type: .info, utun)
+
         XRaySetMemoryLimit()
 
         var xrayError: NSError?
         XRayStart(prepared.config, &xrayError)
         if let xrayError { throw xrayError }
-
-        let logURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("hev-socks5-tunnel.log")
-        // hev appends. Without this a session that trips a recurring error grows
-        // the file without bound, inside a process the system kills on size.
-        try? FileManager.default.removeItem(at: logURL)
-
-        let hevConfig = TunnelBridgeConfiguration.yaml(
-            socksPort: prepared.socksPort,
-            credentials: prepared.credentials,
-            mtu: tunnelMTU,
-            logPath: logURL.path
-        )
-
-        hev.beginStart()
-        Thread {
-            self.hev.markThreadEntered()
-            guard !self.hev.isStopRequested else {
-                _ = self.hev.markExited(code: 0)
-                return
-            }
-            // Use Tun2SocksKit's standard hev entry point directly on the
-            // system utun. It is the path validated by Tun2SocksKit and avoids
-            // the extra socket-pair bridge when forwarding real device traffic.
-            let code = Socks5Tunnel.run(withConfig: .string(content: hevConfig))
-            if self.hev.markExited(code: code) {
-                self.runtimeQueue.async { self.handleUnexpectedWorkerExit(code: code) }
-            }
-        }.start()
-
-        switch hev.waitForStableStartup(gracePeriod: 0.45) {
-        case .running:
-            break
-        case let .exited(code):
-            throw TunnelRuntimeError.workerExited(code: code)
-        case .neverStarted:
-            throw TunnelRuntimeError.workerNeverStarted
-        }
 
         try probeTunnel()
     }
@@ -254,19 +259,9 @@ open class VlessPacketTunnelProvider: NEPacketTunnelProvider {
         footprintTimer?.cancel()
         footprintTimer = nil
 
-        // Unconditional: during the startup window neither `started` nor
-        // `isRunning` is true yet, and skipping the stop there leaks the worker
-        // so the next connect spawns a second one.
-        _ = hev.requestStop()
-
-        // quit() is what makes the blocking hev run return; waiting
-        // first would just burn the whole timeout every disconnect.
-        if !hev.waitForExit(timeout: 0) {
-            Socks5Tunnel.quit()
-            _ = hev.waitForExit(timeout: hevShutdownTimeout)
-        }
-
         XRayStop()
+        unsetenv("XRAY_TUN_FD")
+        unsetenv("xray.tun.fd")
     }
 
     // MARK: - Memory
