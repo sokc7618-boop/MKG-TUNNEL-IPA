@@ -56,7 +56,7 @@ final class VPNManager: ObservableObject {
                 let bundle = ($0.protocolConfiguration as? NETunnelProviderProtocol)?.providerBundleIdentifier
                 return bundle == Self.extensionBundleID || bundle == Self.fastDnsBundleID
             }
-            let activeStatuses: [NEVPNStatus] = [.connected, .connecting, .reconnecting]
+            let activeStatuses: [NEVPNStatus] = [.connected, .connecting, .reasserting]
             let active = matching.first { activeStatuses.contains($0.connection.status) }
             if let existing = active ?? matching.first {
                 self.manager = existing
