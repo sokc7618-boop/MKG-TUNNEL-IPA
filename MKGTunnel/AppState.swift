@@ -131,6 +131,7 @@ final class AppState: ObservableObject {
         static let premiumExpiry = "mkg.premiumExpiry.v2"
         static let deviceId = "mkg.deviceId.v2"
         static let catalogueUpdated = "mkg.catalogueUpdated.v2"
+        static let catalogueVersion = "mkg.catalogueVersion.v2"
         static let networks = "mkg.networks.v2"
         static let selectedNetwork = "mkg.selectedNetworkID.v2"
         static let hwid = "mkg.hwid.v2"
@@ -171,14 +172,16 @@ final class AppState: ObservableObject {
         if notificationsEnabled {
             NotificationService.shared.requestAuthorizationIfNeeded()
         }
-        log(.info, tag: "APP", message: "MKG TUNNEL v1.1.5 (29) initialized with Xray-core + FastDNS/OpenVPN engine")
-        let currentAppVersion = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.1.5"
+        log(.info, tag: "APP", message: "MKG TUNNEL v1.1.6 (30) initialized with Xray-core + FastDNS/OpenVPN engine")
+        let currentAppVersion = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.1.6"
         let seenAppVersion = UserDefaults.standard.string(forKey: "mkg.appVersionSeen.v2")
         let appVersionChanged = seenAppVersion != currentAppVersion
         if appVersionChanged {
             UserDefaults.standard.set(currentAppVersion, forKey: "mkg.appVersionSeen.v2")
         }
-        if appVersionChanged || servers.filter({ !$0.isCustom }).isEmpty || networks.isEmpty {
+        let lastCatalogueUpdate = UserDefaults.standard.double(forKey: Keys.catalogueUpdated)
+        let catalogueStale = lastCatalogueUpdate <= 0 || (Date().timeIntervalSince1970 - lastCatalogueUpdate) > 3600
+        if appVersionChanged || servers.filter({ !$0.isCustom }).isEmpty || networks.isEmpty || catalogueStale {
             Task { await refreshCatalogue() }
         }
         if autoConnect || bootSpeedInternet {
@@ -546,16 +549,32 @@ final class AppState: ObservableObject {
             let updatedAdminVless = updated.filter { $0.proto.isV2RayFamily && !$0.isCustom }
             if let oldSelectedRaw, oldSelectedRaw.isCustom, locals.contains(where: { $0.id == oldSelectedRaw.id }) {
                 selectedServerID = oldSelectedRaw.id
-            } else if let oldSelectedRaw,
-                      let match = updated.first(where: {
-                          $0.name == oldSelectedRaw.name && $0.port == oldSelectedRaw.port
-                      }) {
-                selectedServerID = match.id
+            } else if let oldSelectedRaw {
+                let match = updated.first(where: {
+                    $0.proto == oldSelectedRaw.proto
+                        && $0.host == oldSelectedRaw.host
+                        && $0.port == oldSelectedRaw.port
+                }) ?? updated.first(where: {
+                    $0.proto == oldSelectedRaw.proto
+                        && $0.name == oldSelectedRaw.name
+                        && $0.flag == oldSelectedRaw.flag
+                }) ?? updated.first(where: {
+                    $0.proto == oldSelectedRaw.proto && $0.flag == oldSelectedRaw.flag
+                })
+                if let match {
+                    selectedServerID = match.id
+                } else if !autoServerEnabled,
+                          selectedServerID == nil || !servers.contains(where: { $0.id == selectedServerID }) {
+                    selectedServerID = updatedAdminVless.first?.id ?? updated.first?.id
+                }
             } else if !autoServerEnabled,
                       selectedServerID == nil || !servers.contains(where: { $0.id == selectedServerID }) {
                 selectedServerID = updatedAdminVless.first?.id ?? updated.first?.id
             }
-            if let version = catalogue.version { configVersion = "v\(version)" }
+            if let version = catalogue.version {
+                configVersion = "v\(version)"
+                UserDefaults.standard.set(configVersion, forKey: Keys.catalogueVersion)
+            }
             saveServers()
             saveNetworks()
             ServerIconCache.shared.prefetch(updated.map { $0.iconUrl } + networks.map { $0.iconUrl })
@@ -639,7 +658,7 @@ final class AppState: ObservableObject {
             request.cachePolicy = .reloadIgnoringLocalAndRemoteCacheData
             request.timeoutInterval = 30
             request.setValue("application/json, text/plain;q=0.9, */*;q=0.5", forHTTPHeaderField: "Accept")
-            request.setValue("MKG-TUNNEL/1.1.5 (iOS)", forHTTPHeaderField: "User-Agent")
+            request.setValue("MKG-TUNNEL/1.1.6 (iOS)", forHTTPHeaderField: "User-Agent")
             request.setValue(hwid, forHTTPHeaderField: "X-HWID")
             request.setValue("iPhone", forHTTPHeaderField: "X-Device-Model")
             request.setValue("iOS", forHTTPHeaderField: "X-Device-OS")
@@ -930,6 +949,9 @@ final class AppState: ObservableObject {
         if let dns = d.string(forKey: Keys.dnsId) { selectedDNSId = dns }
         selectedNetworkId = d.string(forKey: Keys.selectedNetwork)
         warpIP = d.string(forKey: Keys.warpIP) ?? ""
+        if let savedVersion = d.string(forKey: Keys.catalogueVersion), !savedVersion.isEmpty {
+            configVersion = savedVersion
+        }
         redeemedKeyIDs = Set(d.stringArray(forKey: Keys.redeemedKeys) ?? [])
         totalUsedMB = d.double(forKey: Keys.totalUsed)
 

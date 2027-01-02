@@ -1,6 +1,7 @@
 import Foundation
 import NetworkExtension
 import TunnelKitOpenVPN
+import Darwin
 
 enum FastDnsConfigError: LocalizedError {
     case missingProfile
@@ -30,7 +31,14 @@ enum FastDnsConfigBuilder {
     ) throws -> NETunnelProviderProtocol {
         let config = server.rawConfig ?? [:]
         let profileText = try profileText(from: config)
-        let cleaned = sanitizeProfile(profileText)
+        let requestedPort = int(config["local_port"]) ?? 8080
+        guard (1024...65535).contains(requestedPort) else {
+            throw FastDnsConfigError.profileParse("local_port \(requestedPort) is out of range")
+        }
+        let localPort = freeUDPPort(preferred: requestedPort)
+        let resolver = nonEmpty(config["dns_resolver"]) ?? "\(server.host):\(server.port)"
+        let relayDomain = nonEmpty(config["relay_domain"])
+        let cleaned = sanitizeProfile(profileText, localPort: localPort, resolver: resolver)
 
         let parsed: OpenVPN.ConfigurationParser.Result
         do {
@@ -38,13 +46,6 @@ enum FastDnsConfigBuilder {
         } catch {
             throw FastDnsConfigError.profileParse(error.localizedDescription)
         }
-
-        let localPort = int(config["local_port"]) ?? 8080
-        guard (1024...65535).contains(localPort) else {
-            throw FastDnsConfigError.profileParse("local_port \(localPort) is out of range")
-        }
-        let resolver = nonEmpty(config["dns_resolver"]) ?? "\(server.host):\(server.port)"
-        let relayDomain = nonEmpty(config["relay_domain"])
 
         var providerConfig = OpenVPN.ProviderConfiguration(
             server.name,
@@ -62,12 +63,62 @@ enum FastDnsConfigBuilder {
         }
         proto.disconnectOnSleep = false
         var dictionary = proto.providerConfiguration ?? [:]
-        dictionary["local_port"] = localPort
+        dictionary["local_port"] = NSNumber(value: localPort)
         dictionary["dns_resolver"] = resolver
         if let relayDomain { dictionary["relay_domain"] = relayDomain }
         proto.providerConfiguration = dictionary
         proto.serverAddress = "127.0.0.1:\(localPort)"
         return proto
+    }
+
+    /// Reserves an available loopback UDP port in the host app. The extension
+    /// then binds the same port, avoiding collisions with other local proxies.
+    private static func freeUDPPort(preferred: Int) -> Int {
+        for candidate in [preferred, 0] {
+            let fd = Darwin.socket(AF_INET, Int32(SOCK_DGRAM), 0)
+            guard fd >= 0 else { continue }
+            var address = sockaddr_in()
+            address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+            address.sin_family = sa_family_t(AF_INET)
+            address.sin_port = in_port_t(UInt16(candidate).bigEndian)
+            let parsed = "127.0.0.1".withCString { host in
+                withUnsafeMutablePointer(to: &address.sin_addr) { pointer in
+                    pointer.withMemoryRebound(to: UInt8.self, capacity: MemoryLayout<in_addr>.size) { raw in
+                        inet_pton(AF_INET, host, raw)
+                    }
+                }
+            }
+            guard parsed == 1 else {
+                Darwin.close(fd)
+                continue
+            }
+            let bound = withUnsafePointer(to: &address) { pointer in
+                pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                    Darwin.bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+                }
+            }
+            if bound != 0 {
+                Darwin.close(fd)
+                continue
+            }
+            if candidate != 0 {
+                Darwin.close(fd)
+                return candidate
+            }
+            var actual = sockaddr_in()
+            var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+            let named = withUnsafeMutablePointer(to: &actual) { pointer in
+                pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                    Darwin.getsockname(fd, $0, &length)
+                }
+            }
+            Darwin.close(fd)
+            if named == 0 {
+                let port = Int(UInt16(bigEndian: actual.sin_port))
+                if (1024...65535).contains(port) { return port }
+            }
+        }
+        return preferred
     }
 
     private static func profileText(from config: [String: String]) throws -> String {
@@ -87,7 +138,7 @@ enum FastDnsConfigBuilder {
         throw FastDnsConfigError.missingProfile
     }
 
-    private static func sanitizeProfile(_ raw: String) -> String {
+    private static func sanitizeProfile(_ raw: String, localPort: Int, resolver: String) -> String {
         let normalized = raw
             .replacingOccurrences(of: "\r\n", with: "\n")
             .replacingOccurrences(of: "\r", with: "\n")
@@ -96,43 +147,63 @@ enum FastDnsConfigBuilder {
             .split(separator: "\n", omittingEmptySubsequences: false)
             .map(String.init)
 
-        let filtered = lineList.filter { line in
+        let resolverHost = resolver.split(separator: ":", maxSplits: 1).first.map(String.init) ?? resolver
+        let resolverHostLower = resolverHost.lowercased()
+
+        var filtered: [String] = []
+        var hasDNS = false
+        var hasRedirect = false
+        var hasTunMtu = false
+        var hasMssFix = false
+        var hasKeepAlive = false
+        var hasRoute = false
+        var hasCipher = false
+        var hasAuth = false
+
+        for line in lineList {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             let lower = trimmed.lowercased()
-            if lower == "compress" || lower.hasPrefix("compress ") { return false }
-            if lower == "comp-lzo" || lower.hasPrefix("comp-lzo ") { return false }
-            return true
+            if lower == "compress" || lower.hasPrefix("compress ") { continue }
+            if lower == "comp-lzo" || lower.hasPrefix("comp-lzo ") { continue }
+            if lower == "remote" || lower.hasPrefix("remote ") { continue }
+            if lower == "proto" || lower.hasPrefix("proto ") { continue }
+            if lower.hasPrefix("ca ") || lower.hasPrefix("cert ") || lower.hasPrefix("key ")
+                || lower.hasPrefix("tls-auth ") || lower.hasPrefix("tls-crypt ") { continue }
+            if lower.hasPrefix("dhcp-option dns") { hasDNS = true }
+            if lower.hasPrefix("redirect-gateway") { hasRedirect = true }
+            if lower.hasPrefix("tun-mtu") { hasTunMtu = true }
+            if lower.hasPrefix("mssfix") { hasMssFix = true }
+            if lower.hasPrefix("keepalive ") || lower.hasPrefix("ping ") || lower.hasPrefix("ping-restart ") {
+                hasKeepAlive = true
+            }
+            if lower.hasPrefix("route "), !resolverHostLower.isEmpty,
+               lower.contains(resolverHostLower), lower.contains("net_gateway") {
+                hasRoute = true
+            }
+            if lower.hasPrefix("data-ciphers") || lower.hasPrefix("cipher ") { hasCipher = true }
+            if lower.hasPrefix("auth ") { hasAuth = true }
+            filtered.append(line)
         }
-        // FastDNS profile must route all traffic through OpenVPN. Keep the
-        // resolver's `route ... net_gateway` line so TunnelKit can translate it
-        // into an excluded route and keep the DNS relay off the tunnel.
-        let hasRedirect = lineList.contains { line in
-            line.trimmingCharacters(in: .whitespaces).lowercased().hasPrefix("redirect-gateway")
-        }
-        let hasDNS = lineList.contains { line in
-            line.trimmingCharacters(in: .whitespaces).lowercased().hasPrefix("dhcp-option dns")
-        }
-        let hasTunMtu = lineList.contains { line in
-            let lower = line.trimmingCharacters(in: .whitespaces).lowercased()
-            return lower == "tun-mtu" || lower.hasPrefix("tun-mtu ")
-        }
-        let hasMssFix = lineList.contains { line in
-            let lower = line.trimmingCharacters(in: .whitespaces).lowercased()
-            return lower == "mssfix" || lower.hasPrefix("mssfix ")
-        }
-        let hasKeepAlive = lineList.contains { line in
-            let lower = line.trimmingCharacters(in: .whitespaces).lowercased()
-            return lower.hasPrefix("keepalive ") || lower.hasPrefix("ping ") || lower.hasPrefix("ping-restart ")
-        }
-        var output = filtered
+
+        var prefix: [String] = [
+            "proto udp",
+            "remote 127.0.0.1 \(localPort)",
+        ]
         if !hasDNS {
-            output.insert("dhcp-option DNS 1.0.0.1", at: 0)
-            output.insert("dhcp-option DNS 1.1.1.1", at: 0)
+            prefix.append("dhcp-option DNS 1.0.0.1")
+            prefix.append("dhcp-option DNS 1.1.1.1")
         }
-        if !hasRedirect { output.insert("redirect-gateway def1", at: 0) }
-        if !hasTunMtu { output.insert("tun-mtu 1300", at: 0) }
-        if !hasMssFix { output.insert("mssfix 1000", at: 0) }
-        if !hasKeepAlive { output.insert("keepalive 10 60", at: 0) }
+        if !hasRedirect { prefix.append("redirect-gateway def1") }
+        if !hasTunMtu { prefix.append("tun-mtu 1300") }
+        if !hasMssFix { prefix.append("mssfix 1000") }
+        if !hasKeepAlive { prefix.append("keepalive 10 60") }
+        if !hasCipher { prefix.append("data-ciphers AES-128-GCM:AES-256-GCM") }
+        if !hasAuth { prefix.append("auth SHA512") }
+
+        var output = prefix + filtered
+        if !hasRoute, !resolverHost.isEmpty, resolverHost.contains(".") {
+            output.append("route \(resolverHost) 255.255.255.255 net_gateway")
+        }
         return output.joined(separator: "\n")
     }
 

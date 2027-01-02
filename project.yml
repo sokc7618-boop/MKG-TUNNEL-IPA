@@ -32,8 +32,8 @@ targets:
       path: MKGTunnel/Info.plist
       properties:
         CFBundleDisplayName: MKG TUNNEL
-        CFBundleShortVersionString: "1.1.5"
-        CFBundleVersion: "29"
+        CFBundleShortVersionString: "1.1.6"
+        CFBundleVersion: "30"
         CFBundleURLTypes:
           - CFBundleURLName: com.mkg.tunnel
             CFBundleURLSchemes:
@@ -84,8 +84,8 @@ targets:
       path: MKGTunnelPacketExtension/Info.plist
       properties:
         CFBundleDisplayName: MKG Packet Tunnel
-        CFBundleShortVersionString: "1.1.5"
-        CFBundleVersion: "29"
+        CFBundleShortVersionString: "1.1.6"
+        CFBundleVersion: "30"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.networkextension.packet-tunnel
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).PacketTunnelProvider
@@ -122,8 +122,8 @@ targets:
       path: MKGFastDnsPacketExtension/Info.plist
       properties:
         CFBundleDisplayName: MKG FastDNS Tunnel
-        CFBundleShortVersionString: "1.1.5"
-        CFBundleVersion: "29"
+        CFBundleShortVersionString: "1.1.6"
+        CFBundleVersion: "30"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.networkextension.packet-tunnel
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).FastDnsPacketTunnelProvider

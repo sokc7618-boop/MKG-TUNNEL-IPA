@@ -22,7 +22,7 @@ struct DiagnosticsView: View {
                 .listRowBackground(MKGTheme.card(isDark))
 
                 Section("App & Device") {
-                    MKGLabeledContent("App Version", value: "1.1.5 (29)")
+                    MKGLabeledContent("App Version", value: "1.1.6 (30)")
                     MKGLabeledContent("Config Version", value: state.configVersion)
                     MKGLabeledContent("iOS Version", value: UIDevice.current.systemVersion)
                     MKGLabeledContent("Device Model", value: UIDevice.current.model)
@@ -69,7 +69,7 @@ struct DiagnosticsView: View {
     private var diagnosticReport: String {
         """
         MKG TUNNEL Diagnostic Report
-        Version: 1.1.5 (29)
+        Version: 1.1.6 (30)
         Config: \(state.configVersion)
         iOS: \(UIDevice.current.systemVersion) (\(UIDevice.current.model))
         Device ID: \(state.deviceId)

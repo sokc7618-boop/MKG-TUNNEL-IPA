@@ -52,10 +52,13 @@ final class VPNManager: ObservableObject {
     func loadManager() async {
         do {
             let managers = try await NETunnelProviderManager.loadAllFromPreferences()
-            if let existing = managers.first(where: {
+            let matching = managers.filter {
                 let bundle = ($0.protocolConfiguration as? NETunnelProviderProtocol)?.providerBundleIdentifier
                 return bundle == Self.extensionBundleID || bundle == Self.fastDnsBundleID
-            }) {
+            }
+            let activeStatuses: [NEVPNStatus] = [.connected, .connecting, .reconnecting]
+            let active = matching.first { activeStatuses.contains($0.connection.status) }
+            if let existing = active ?? matching.first {
                 self.manager = existing
                 self.isExtensionInstalled = true
                 onStatusChange?(Self.mapStatus(existing.connection.status))
@@ -67,6 +70,20 @@ final class VPNManager: ObservableObject {
             self.lastError = error.localizedDescription
             self.isExtensionInstalled = false
         }
+    }
+
+    /// A NETunnelProviderManager is bound to one provider extension. Keeping a
+    /// separate manager for VLESS/VMess and FastDNS avoids changing
+    /// providerBundleIdentifier on an already-saved configuration when the
+    /// user switches between the two bundled tunnel extensions.
+    private func loadProviderManager(for bundleID: String) async throws -> NETunnelProviderManager {
+        let managers = try await NETunnelProviderManager.loadAllFromPreferences()
+        if let existing = managers.first(where: {
+            ($0.protocolConfiguration as? NETunnelProviderProtocol)?.providerBundleIdentifier == bundleID
+        }) {
+            return existing
+        }
+        return NETunnelProviderManager()
     }
 
     func connect(server: TunnelServer, dns: DNSOption, killSwitch: Bool) async -> Bool {
@@ -113,8 +130,9 @@ final class VPNManager: ObservableObject {
             return false
         }
 
+        let targetBundleID = server.proto == .fastdns ? Self.fastDnsBundleID : Self.extensionBundleID
         do {
-            let mgr = manager ?? NETunnelProviderManager()
+            let mgr = try await loadProviderManager(for: targetBundleID)
             mgr.protocolConfiguration = proto
             mgr.localizedDescription = "MKG TUNNEL (\(server.name))"
             mgr.isEnabled = true
@@ -137,7 +155,8 @@ final class VPNManager: ObservableObject {
             return true
         } catch {
             lastError = error.localizedDescription
-            onLog?(.error, "NetworkExtension unavailable: \(error.localizedDescription)")
+            let tail = pullExtensionLogs().suffix(4).joined(separator: " | ")
+            onLog?(.error, "NetworkExtension unavailable: \(error.localizedDescription)" + (tail.isEmpty ? "" : " — \(tail)"))
             return false
         }
     }

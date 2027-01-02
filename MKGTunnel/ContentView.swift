@@ -196,7 +196,7 @@ private struct MekongDrawerView: View {
                 Text("Mekong Technology")
                     .font(.system(size: 18, weight: .bold))
                     .foregroundStyle(.white)
-                Text("MKG TUNNEL · v1.1.5 (29)")
+                Text("MKG TUNNEL · v1.1.6 (30)")
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(.white.opacity(0.75))
             }
@@ -287,7 +287,7 @@ private struct SplashView: View {
 
             VStack {
                 Spacer()
-                Text("v1.1.5")
+                Text("v1.1.6")
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(.white.opacity(0.45))
                     .padding(.bottom, 26)

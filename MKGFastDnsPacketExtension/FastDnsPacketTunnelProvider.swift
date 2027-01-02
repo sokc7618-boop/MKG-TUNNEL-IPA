@@ -14,35 +14,55 @@ final class FastDnsPacketTunnelProvider: OpenVPNTunnelProvider {
     ) {
         guard let protocolConfiguration = protocolConfiguration as? NETunnelProviderProtocol,
               let providerConfiguration = protocolConfiguration.providerConfiguration else {
-            completionHandler(Self.configurationError("Missing FastDNS tunnel configuration"))
+            let error = Self.configurationError("Missing FastDNS tunnel configuration")
+            debugLog("start failed: \(error.localizedDescription)")
+            completionHandler(error)
             return
         }
-        let localPort = (providerConfiguration["local_port"] as? NSNumber)?.intValue ?? 8080
+        let localPort = Self.intValue(providerConfiguration["local_port"]) ?? 8080
         guard let resolver = providerConfiguration["dns_resolver"] as? String, !resolver.isEmpty else {
-            completionHandler(Self.configurationError("FastDNS dns_resolver is missing"))
+            let error = Self.configurationError("FastDNS dns_resolver is missing")
+            debugLog("start failed: \(error.localizedDescription)")
+            completionHandler(error)
             return
         }
         let relayDomain = providerConfiguration["relay_domain"] as? String
+        debugLog("start relay port=\(localPort) resolver=\(resolver) relayDomain=\(relayDomain ?? "-")")
 
-        do {
-            let newRelay = try FastDnsRelay(resolver: resolver, localPort: localPort, relayDomain: relayDomain)
-            try newRelay.start()
-            relay = newRelay
-        } catch {
-            completionHandler(error)
+        var lastError: Error?
+        for attempt in 1...3 {
+            do {
+                let newRelay = try FastDnsRelay(resolver: resolver, localPort: localPort, relayDomain: relayDomain)
+                try newRelay.start()
+                relay = newRelay
+                lastError = nil
+                debugLog("relay bound 127.0.0.1:\(localPort) (attempt \(attempt))")
+                break
+            } catch {
+                lastError = error
+                debugLog("relay start attempt \(attempt) failed: \(error.localizedDescription)")
+                if attempt < 3 { Thread.sleep(forTimeInterval: 0.15) }
+            }
+        }
+        if let lastError {
+            completionHandler(lastError)
             return
         }
 
         super.startTunnel(options: options) { [weak self] error in
-            if error != nil {
+            if let error {
+                self?.debugLog("OpenVPN start failed: \(error.localizedDescription)")
                 self?.relay?.stop()
                 self?.relay = nil
+            } else {
+                self?.debugLog("OpenVPN tunnel up")
             }
             completionHandler(error)
         }
     }
 
     override func stopTunnel(with reason: NEProviderStopReason, completionHandler: @escaping () -> Void) {
+        debugLog("stopTunnel reason=\(reason.rawValue)")
         relay?.stop()
         relay = nil
         super.stopTunnel(with: reason, completionHandler: completionHandler)
@@ -59,11 +79,37 @@ final class FastDnsPacketTunnelProvider: OpenVPNTunnelProvider {
                 "packetsUp": snapshot?.packetsUp ?? 0,
                 "dnsFailures": snapshot?.dnsFailures ?? 0,
                 "relayRunning": relay != nil,
+                "lastError": snapshot?.lastError ?? "",
             ]
             completionHandler?(try? JSONSerialization.data(withJSONObject: payload))
+        } else if command == "FASTDNS_LOGS" {
+            let logs = Self.sharedDefaults()?.stringArray(forKey: "ext.logs") ?? []
+            completionHandler?(try? JSONSerialization.data(withJSONObject: ["logs": logs]))
         } else {
             super.handleAppMessage(messageData, completionHandler: completionHandler)
         }
+    }
+
+    private static func intValue(_ value: Any?) -> Int? {
+        if let number = value as? NSNumber { return number.intValue }
+        if let intValue = value as? Int { return intValue }
+        if let text = value as? String { return Int(text.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        return nil
+    }
+
+    private static func sharedDefaults() -> UserDefaults? {
+        UserDefaults(suiteName: "group.com.mkg.tunnel")
+    }
+
+    private func debugLog(_ message: String) {
+        NSLog("[MKG FastDNS] %@", message)
+        guard let defaults = Self.sharedDefaults() else { return }
+        var logs = defaults.stringArray(forKey: "ext.logs") ?? []
+        let formatter = DateFormatter()
+        formatter.dateFormat = "HH:mm:ss"
+        logs.append("[\(formatter.string(from: Date()))] [FASTDNS] \(message)")
+        if logs.count > 120 { logs.removeFirst(logs.count - 120) }
+        defaults.set(logs, forKey: "ext.logs")
     }
 
     private static func configurationError(_ message: String) -> NSError {
